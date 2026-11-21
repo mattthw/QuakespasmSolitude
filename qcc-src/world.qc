@@ -340,6 +340,12 @@ void() worldspawn =
 	lightstyle(63, "a");
 };
 
+// r229: defined later in client.qc (progs.src loads world.qc first). The
+// end-of-match check at the top of StartFrame calls all three.
+void() NextLevel;
+void() GotoNextMap;
+float() TopTeamScore;
+
 void() StartFrame =
 {
 	BotFrame(); // FrikBot
@@ -373,6 +379,81 @@ void() StartFrame =
 #endif
 
 #ifdef NETQUAKE
+	// r229: end of match is detected here, in the server frame, instead of
+	// only through CheckRules (PlayerPreThink). Bots are classname "player"
+	// but BotPreFrame returns before CheckRules, so a bot winning a fraglimit
+	// round used to leave the map running until the idle rotation below.
+	// This also gives every round a readable ending: announce the limit and
+	// the winner, then let the intermission show the scoreboard and camera.
+	if (deathmatch && !intermission_running && nextmap == "") {
+		local entity	me;
+		local entity	best;
+		local float		over;
+
+		over = 0;
+		if (timelimit && time >= timelimit)
+			over = 1;
+		else if (teamplay && teamlimit && TopTeamScore() >= teamlimit)
+			over = 1;
+		else if (fraglimit) {
+			me = find(world, classname, "player");
+			while (me != world) {
+				if (me.frags >= fraglimit) {
+					over = 1;
+					break;
+				}
+				me = find(me, classname, "player");
+			}
+		}
+
+		if (over) {
+			if (timelimit && time >= timelimit)
+				bprint("Timelimit hit.\n");
+			else if (teamplay && teamlimit && TopTeamScore() >= teamlimit)
+				bprint("Team limit hit.\n");
+			else
+				bprint("Fraglimit hit.\n");
+
+			best = world;
+			me = find(world, classname, "player");
+			while (me != world) {
+				if (best == world || me.frags > best.frags)
+					best = me;
+				me = find(me, classname, "player");
+			}
+			if (best != world) {
+				bprint("GAME OVER: ");
+				bprint(best.netname);
+				bprint(" wins with ");
+				bprint(ftos(best.frags));
+				bprint(" frags.\n");
+			}
+
+			NextLevel();
+		}
+	}
+
+	// r229: with no human connected nothing runs IntermissionThink, so the
+	// intermission clock would never expire and a bot-only server would sit
+	// on the finished map. Close the round here in that case.
+	if (intermission_running && !rotation_done && cvar("sv_rotation")
+		&& time >= intermission_exittime) {
+		local entity	hp;
+		local float		humans;
+
+		humans = 0;
+		hp = find(world, classname, "player");
+		while (hp != world) {
+			if (hp.ishuman == TRUE)
+				humans = 1;
+			hp = find(hp, classname, "player");
+		}
+		if (!humans) {
+			rotation_done = 1;
+			GotoNextMap();
+		}
+	}
+
 	// r133: idle rotation. A round only ends through CheckRules, which runs in
 	// PlayerPreThink -- and BotPreFrame returns before it for every bot, so a
 	// server nobody joined sat on its starting map forever. Track when a human
@@ -396,6 +477,11 @@ void() StartFrame =
 		idle = cvar("sv_rotate_empty");
 		if (idle > 0 && time - last_human_time >= idle) {
 			nm = stringserverinfokey(mapname);
+			/* r233: samelevel pins a host to one map for GotoNextMap, but this
+			 * idle hop walked the rotation chain anyway, so a pinned 1v1 server
+			 * drifted off its map whenever it sat empty. Reload its own map. */
+			if (cvar("samelevel") == 1)
+				nm = mapname;
 			if (nm != "") {
 				bprint("idle rotation: ");
 				bprint(mapname);

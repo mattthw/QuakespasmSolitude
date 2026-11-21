@@ -1005,3 +1005,50 @@ void(vector org) SpawnTempWaypoint =
 	target_add(tep);
 	setsize(tep, VEC_HULL_MIN, VEC_HULL_MAX); // FIXME: convert these to numerical
 };
+
+/*
+-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=
+
+r228: bot_patrol
+
+A bot with no goal used to stand still on waypointed maps. The roam
+fallback (frik_bot_roam) only runs in WM_DYNAMIC, and the other goal
+source is a 500 unit findradius scan, so an idle bot on a WM_LOADED map
+had nothing to do. Walk the authored waypoint links one hop at a time
+instead: temp_waypoint is already exempted from the target-drop checks
+in bot_path, and bot_check_lost retires it once the bot arrives.
+
+-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=
+*/
+
+void() bot_patrol =
+{
+	local entity w, pick;
+	local float r;
+
+	w = self.last_way;
+	if (w == world)
+		w = FindWayPoint(self.current_way);
+	if (w == world)
+		return;
+
+	r = floor(random() * 4);
+	if (r == 0) pick = w.target1;
+	else if (r == 1) pick = w.target2;
+	else if (r == 2) pick = w.target3;
+	else pick = w.target4;
+
+	// links are sparse: fall back to whichever ones exist
+	if (pick == world)
+		pick = w.target1;
+	if (pick == world)
+		pick = w.target2;
+	if (pick == world)
+		pick = w.target3;
+	if (pick == world)
+		pick = w.target4;
+	if (pick == world)
+		return;
+
+	SpawnTempWaypoint(pick.origin);
+};

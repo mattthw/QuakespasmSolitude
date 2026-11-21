@@ -4135,7 +4135,9 @@ size_t		mlist_first;
 float vertical_mlist_affordance = 9;	// perf B7: 10 -> 9, pack tabs ride the header band; first pack (10 maps) scrolls
 
 // perf B7: Custom Maps tab -- plain .bsp files the user drops into <gamedir>/maps/custom
-#define MAX_CUSTOM_MAPS 64
+// r231: 64 was too small once the loose map library was copied in (113 files);
+// the scan below stops at this cap, so raise it rather than silently hiding maps.
+#define MAX_CUSTOM_MAPS 256
 typedef struct {
 	char	name[32];
 	char	disp[32];	// perf B7: title-cased from the filename
@@ -4314,6 +4316,74 @@ static const level_t *M_Maps_ChosenDisplay (void)
 	return &levels[idx];
 }
 
+/* r232: the map browser used to reopen at the top of the list every time, and a
+ * shrunken custom folder could leave the cursor pointing past the end. Remember
+ * the highlighted entry per tab BY NAME (indices shift when maps are added or
+ * removed), fall back to the old index, and always clamp to the live list. */
+static struct {
+	char	name[32];
+	int		idx;
+} mlist_recall[6];	/* NUM_EPISODES is a runtime int, so it cannot size a static array */
+
+static const char *M_Maps_LevelName (int idx)
+{
+	if (idx < 0)
+		return NULL;
+	if (startepisode == NUM_EPISODES - 1)
+	{
+		if (custom_count < 0)
+			M_Maps_ScanCustom ();
+		if (idx >= custom_count)
+			return NULL;
+		return custom_maps[idx].name;
+	}
+	idx += episodes[startepisode].firstLevel;
+	if (idx >= (int)(sizeof(levels) / sizeof(levels[0])))
+		return NULL;
+	return levels[idx].name;
+}
+
+static void M_Maps_SaveCursor (void)
+{
+	int			t = startepisode;
+	const char	*nm;
+
+	if (t < 0 || t >= (int)(sizeof (mlist_recall) / sizeof (mlist_recall[0])))
+		return;
+	mlist_recall[t].idx = (int)mlist_cursor;
+	nm = M_Maps_LevelName ((int)mlist_cursor);
+	if (nm)
+		q_strlcpy (mlist_recall[t].name, nm, sizeof (mlist_recall[t].name));
+	else
+		mlist_recall[t].name[0] = 0;
+}
+
+static void M_Maps_RestoreCursor (void)
+{
+	int	t = startepisode;
+	int	n, i;
+
+	mlist_cursor = 0;
+	mlist_first = 0;
+	if (t < 0 || t >= (int)(sizeof (mlist_recall) / sizeof (mlist_recall[0])))
+		return;
+	n = M_Maps_LevelCount ();
+	if (n <= 0)
+		return;
+	for (i = 0; i < n; i++)
+	{
+		const char *nm = M_Maps_LevelName (i);
+		if (nm && mlist_recall[t].name[0] &&
+			!q_strcasecmp (nm, mlist_recall[t].name))
+		{
+			mlist_cursor = (size_t)i;
+			return;
+		}
+	}
+	if (mlist_recall[t].idx > 0 && mlist_recall[t].idx < n)
+		mlist_cursor = (size_t)mlist_recall[t].idx;
+}
+
 const char *M_listPrintMap (size_t index) {
 
     static char	string[64];
@@ -4381,8 +4451,7 @@ void M_Matchmaking_Map_f (void) {
     m_state = m_matchmaking_map;
     m_entersound = true;
     cursorfocused = false;
-    mlist_cursor = 0;
-    mlist_first = 0;
+    M_Maps_RestoreCursor ();	// r232: reopen on the entry you left on
     mappic_warm = 0;	// r120: trickle-load every thumbnail in the background
     IN_UpdateGrabs();
 }
@@ -4636,6 +4705,7 @@ void M_Matchmaking_Map_Key (int key) {
                 break;	// perf B7: nothing to pick in an empty custom folder
             chosen_level.episode = startepisode;
             chosen_level.level = mlist_cursor;
+            M_Maps_SaveCursor ();	// r232: stick to this entry after the match
             m_state = m_gameoptions;
             cursorfocused = true;
             S_LocalSound ("misc/menuoption.wav");
@@ -4645,12 +4715,14 @@ void M_Matchmaking_Map_Key (int key) {
             mlist_cursor--;
             if (mlist_cursor >= (size_t)M_Maps_LevelCount ())
                 mlist_cursor = M_Maps_LevelCount () - 1;
+            M_Maps_SaveCursor ();	// r232
             break;
         case K_DOWNARROW:
             S_LocalSound ("misc/menuoption.wav");
             mlist_cursor++;
             if (mlist_cursor >= (size_t)M_Maps_LevelCount ())
                 mlist_cursor = 0;
+            M_Maps_SaveCursor ();	// r232
             break;
         case K_LSHOULDER:	// perf fix: Vita L/R report as shoulders, not triggers
         case K_LTRIGGER:
@@ -4660,9 +4732,9 @@ void M_Matchmaking_Map_Key (int key) {
         case '[':	// r101: bracket alias of L trigger
 #endif
             S_LocalSound ("misc/menuoption.wav");
-            mlist_cursor = 0;
-            mlist_first = 0;
+            M_Maps_SaveCursor ();	// r232: each tab keeps its own place
             M_Matchmaking_Map_Submenu_Key(-1,0);
+            M_Maps_RestoreCursor ();
             break;
         case K_RSHOULDER:	// perf fix: Vita L/R report as shoulders, not triggers
         case K_RTRIGGER:
@@ -4673,9 +4745,9 @@ void M_Matchmaking_Map_Key (int key) {
         case ']':	// r101: bracket alias of R trigger
 #endif
             S_LocalSound ("misc/menuoption.wav");
-            mlist_cursor = 0;
-            mlist_first = 0;
+            M_Maps_SaveCursor ();	// r232: each tab keeps its own place
             M_Matchmaking_Map_Submenu_Key(1,0);
+            M_Maps_RestoreCursor ();
             break;
 
         default:
@@ -5764,15 +5836,48 @@ static enum slistScope_e M_Lobby_Scope (void)
 }
 
 /* Servers advertise sv_hostname_fmt "%mode%", so the hostname IS the mode. */
-static qboolean M_Lobby_NameIs (const char *name, const char *want)
-{
-	size_t n = strlen (want);
+/* r230 (user: "Slayer 24/7 is not showing up when filtering for slayer"):
+ * the playlist filter used to test the HOSTNAME prefix, so a server only
+ * appeared under Slayer if its name literally started with "Slayer" -- any
+ * host renamed like "24/7 Slayer!" or "[NAS] SWAT" vanished from every chip
+ * but All. Match the mode the server advertises instead (the browse block's
+ * `game` key), and fall back to a whole-word search of the name for hosts
+ * that predate the metadata. */
+/* r230: defined with the other metadata accessors below, needed here first. */
+static const char *M_Lobby_Game (int i);
 
-	if (!name || !*name)
+static qboolean M_Lobby_HasWord (const char *hay, const char *want)
+{
+	size_t		wl = strlen (want);
+	const char	*p;
+
+	if (!hay || !*hay || wl == 0)
 		return false;
-	if (q_strncasecmp (name, want, n) != 0)
+
+	for (p = hay; *p; p++)
+	{
+		if (q_strncasecmp (p, want, wl) != 0)
+			continue;
+		if (p > hay && p[-1] != ' ' && p[-1] != '[' && p[-1] != '/')
+			continue;
+		/* "Team Slayer" must not answer the plain "Slayer" filter */
+		if (wl == 6 && p - hay >= 5 &&
+		    q_strncasecmp (p - 5, "Team ", 5) == 0)
+			continue;
+		return true;
+	}
+	return false;
+}
+
+static qboolean M_Lobby_ModeIs (int i, const char *want)
+{
+	const char	*game = M_Lobby_Game (i);
+
+	if (!game || !*game)
 		return false;
-	return (name[n] == '\0' || name[n] == ' ' || name[n] == ':' || name[n] == '-');
+	if (q_strcasecmp (game, want) == 0)
+		return true;			/* exact mode from the browse block */
+	return M_Lobby_HasWord (game, want);	/* older host: name fallback */
 }
 
 static int M_Lobby_Matches (int i)
@@ -5781,9 +5886,7 @@ static int M_Lobby_Matches (int i)
 		return 0;
 	if (lobby_playlist == 0)
 		return 1;
-	if (lobby_playlist == 1)
-		return M_Lobby_NameIs (M_Lobby_Name (i), "Slayer");
-	return M_Lobby_NameIs (M_Lobby_Name (i), M_Lobby_PlaylistName ());
+	return M_Lobby_ModeIs (i, M_Lobby_PlaylistName ()) ? 1 : 0;
 }
 
 /* r167: how many of the advertised users are bots. The server-info reply only
@@ -5857,11 +5960,19 @@ static int M_Lobby_MaxKills (int i)
 
 static int M_Lobby_ModeRank (int i)
 {
-	if (M_Lobby_NameIs (M_Lobby_Name (i), "Team Slayer"))
+	const char	*game = M_Lobby_Game (i);	/* r230: mode, not hostname */
+
+	if (game && q_strcasecmp (game, "Team Slayer") == 0)
 		return 0;
-	if (M_Lobby_NameIs (M_Lobby_Name (i), "Slayer"))
+	if (game && q_strcasecmp (game, "Slayer") == 0)
 		return 1;
-	if (M_Lobby_NameIs (M_Lobby_Name (i), "Swat"))
+	if (game && q_strcasecmp (game, "Swat") == 0)
+		return 2;
+	if (M_Lobby_HasWord (game, "Team Slayer"))
+		return 0;
+	if (M_Lobby_HasWord (game, "Slayer"))
+		return 1;
+	if (M_Lobby_HasWord (game, "Swat"))
 		return 2;
 	return 3;
 }
@@ -6183,6 +6294,46 @@ static void M_Lobby_DrawTitle (int x, int y, const char *title, int availpx, int
 		n++;
 	}
 	M_PrintWhite (x, y, line);
+}
+
+/* r230 (user: "the server description should marquee when too long for the
+ * box"): the same character window as M_Lobby_DrawTitle, at the detail
+ * column's 13 px size and its dimmed colour, paced identically. */
+static void M_Lobby_DrawDesc (int x, int y, const char *text, int availpx)
+{
+	char	line[160];
+	int	len, n, off;
+
+	if (availpx < 24)
+		availpx = 24;
+
+	if (Draw_TTFWidth (text, 13.0f) <= (float)availpx)
+	{
+		Draw_TTFString (x, y, text, 0.68f, 0.75f, 0.86f, 0.9f, 13.0f);
+		return;
+	}
+
+	len = (int)strlen (text);
+	if (len > (int)sizeof (line) - 4)
+		len = (int)sizeof (line) - 4;
+
+	off = (int)(realtime * 8.0) % (len + 3);
+	n = 0;
+	line[0] = 0;
+	while (n < len + 3 && n < (int)sizeof (line) - 1)
+	{
+		int	p = (off + n) % (len + 3);
+
+		line[n] = (p < len) ? text[p] : ' ';
+		line[n + 1] = 0;
+		if (n > 0 && Draw_TTFWidth (line, 13.0f) > (float)availpx)
+		{
+			line[n] = 0;
+			break;
+		}
+		n++;
+	}
+	Draw_TTFString (x, y, line, 0.68f, 0.75f, 0.86f, 0.9f, 13.0f);
 }
 
 void M_Lobbies_Draw (void)
@@ -6578,8 +6729,7 @@ void M_Lobbies_Draw (void)
 						va ("%s    %s", gm, M_Lobby_Map (n)),
 						0.75f, 0.82f, 0.92f, 0.9f, 13.0f);
 				if (*ds)
-					Draw_TTFString (ax, texty + 38, ds,
-							0.68f, 0.75f, 0.86f, 0.9f, 13.0f);
+					M_Lobby_DrawDesc (ax, texty + 38, ds, aw);
 				{
 					char	pl[128];
 					int		pms = M_Lobby_Ping (n);

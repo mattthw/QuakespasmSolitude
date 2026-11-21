@@ -268,7 +268,11 @@ When the player presses attack or jump, change to the next level
 ============
 */
 void() IntermissionThink = {
-        if (time < intermission_exittime && !self.button1 && !self.button2)
+        /* r229: the hold is a MINIMUM now. The old test also let a held
+         * fire/jump button end the intermission immediately -- the shot that
+         * wins the round is usually still held when it starts -- so the
+         * rotation fired before anyone could read the scoreboard. */
+        if (time < intermission_exittime)
         return;
 
         ExitIntermission();
@@ -1682,7 +1686,11 @@ void() ClientConnect = {
     bprint2(PRINT_HIGH, self.netname, " entered the game\n");
 
     // a client connecting during an intermission can cause problems
-    if (intermission_running)
+    // r229: with sv_rotation the intermission is the timed result screen.
+    // Bots re-connecting during it used to fire GotoNextMap here, which cut
+    // the scoreboard and camera off after a fraction of a second. Let the
+    // intermission timer finish instead.
+    if (intermission_running && !cvar("sv_rotation"))
         GotoNextMap();
 };
 

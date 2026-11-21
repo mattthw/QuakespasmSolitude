@@ -720,6 +720,13 @@ float(entity thing) priority_for_thing =
 					thisp = 100;
 					if (thing.target1.classname == "player")
 						return 0;
+					// r228: only follow a teammate you can actually see.
+					// Out-of-sight teammates won the scan every pass and were
+					// dropped again the next frame by bot_check_lost (measured:
+					// every single target drop was nolossight), which left bots
+					// standing at spawn instead of moving.
+					if (!fisible(thing))
+						thisp = 0;
 				}
 				else thisp = 30;
 			}
@@ -985,12 +992,14 @@ void() BotAI =
                 		if (waypoint_mode == WM_DYNAMIC)
                 	        	frik_bot_roam();
                 	        else
-                	        	self.keys = 0;
+                	        	bot_patrol();	// r228: keep an idle bot moving
                 		self.route_failed = 0;
                 	}
                         else if(!begin_route())
                         {	
                                 bot_look_for_crap(FALSE);
+                                if (!self.target1)
+                                	bot_patrol();	// r228
                                 self.keys = 0;
                         }
 			

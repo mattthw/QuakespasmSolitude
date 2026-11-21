@@ -255,6 +255,7 @@ float()				begin_route;
 void(entity this, float direct)			bot_get_path;
 void()				WaypointThink;
 entity(entity start)				FindWayPoint;
+void()				bot_patrol;
 
 // physics & movement
 float(entity e)			bot_can_rj;
@@ -1345,6 +1346,20 @@ void() BotFrame =
 {
 	local float num;
 	local float bot_stagger;
+
+	// DEBUG: global bot/waypoint state (bot_debug 1)
+	if (cvar("bot_debug") && (framecount % 72) == 0)
+	{
+		local string g;
+		g = strcat("echo BOTDBG globals busy ", ftos(busy_waypoints));
+		g = strcat(g, " rt ", ftos(route_table != world));
+		g = strcat(g, " wm ", ftos(waypoint_mode));
+		g = strcat(g, " nodes ", ftos(waypoints));
+		g = strcat(g, " bots ", ftos(bot_count));
+		g = strcat(g, " act ", ftos(active_clients));
+		g = strcat(g, " maxc ", ftos(max_clients));
+		localcmd(strcat(g, "\n"));
+	}
 
 	// for the sake of speed
 	sv_maxspeed = cvar("sv_maxspeed");
