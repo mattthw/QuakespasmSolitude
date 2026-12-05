@@ -1456,7 +1456,11 @@ Pick a vector for the player to shoot along
 vector aim(entity, missilespeed)
 =============
 */
-cvar_t	sv_aim = {"sv_aim", "0.93", CVAR_NONE}; // ericw -- turn autoaim off by default. was 0.93
+cvar_t	sv_aim = {"sv_aim", "1", CVAR_NONE}; // ericw -- turn autoaim off by default. was 0.93
+/* r253 (user: "I dont think the bullet is tracking my crosshair"): 0.93 was
+ * still the shipped value, and PF_aim reads it as a minimum dot product --
+ * i.e. a 21.6 degree autoaim cone that bent shots onto any creature near the
+ * crosshair. 1.0 requires an exact hit, which disables the snap. */
 static void PF_aim (void)
 {
 	edict_t	*ent, *check, *bestent;
@@ -1470,8 +1474,10 @@ static void PF_aim (void)
 	speed = G_FLOAT(OFS_PARM1);
 	(void) speed; /* variable set but not used */
 
-	VectorCopy (ent->v.origin, start);
-	start[2] += 20;
+	/* r253: was VectorCopy(origin); start[2] += 20 -- two units under the
+	 * 22-unit eye offset, so aim() and FireBullets disagreed about where the
+	 * shooter's eye actually was. Use the same view offset on both sides. */
+	VectorAdd (ent->v.origin, ent->v.view_ofs, start);
 
 // try sending a trace straight
 	VectorCopy (pr_global_struct->v_forward, dir);
