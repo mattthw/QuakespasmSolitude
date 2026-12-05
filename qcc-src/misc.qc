@@ -195,6 +195,23 @@ void() misc_fireball =
 //============================================================================
 
 
+/* r238 (user: "do fusion coils respawn? they should"): a destroyed coil used
+ * to remove() itself, so the map was permanently short one piece of cover and
+ * one chain-reaction starter. Keep the entity alive, hide it, and rebuild it
+ * after COIL_RESPAWN_DELAY seconds -- same silent bring-back Halo does. */
+float COIL_RESPAWN_DELAY = 30;
+
+void() coil_respawn =
+{
+	self.classname = "misc_explobox";
+	self.takedamage = DAMAGE_AIM;
+	self.solid = SOLID_BBOX;
+	self.health = 20;
+	self.velocity = '0 0 0';
+	setmodel (self, "progs/Fusion_coil.mdl");
+	setsize (self, '-10 -10 0', '10 10 48');
+};
+
 void() barrel_explode =
 {
 	self.takedamage = DAMAGE_NO;
@@ -206,7 +223,22 @@ void() barrel_explode =
 	// fireball (5 s lifetime) + a 350-radius dlight on top of the sprite. Call
 	// the sprite and sound directly: same explosion, no wall of particles, and
 	// chain-reacting coils stay readable (and cheap on Vita).
+	/* r246 (user: "the fusion coils are yellow green and should explode
+	 * yellow. not related to plasma weapon at all"): r244 wrongly swapped
+	 * this to CreatePlasmaExplosion. Reverted to the fire explosion -- this
+	 * is the r219 decision too ("I like fire bc its a yellow coil"). */
 	CreateExplosion (self.origin + '0 0 32');
+
+	if (deathmatch)
+	{
+		/* r238: leave the (invisible) entity in place and respawn it. */
+		self.model = string_null;
+		self.solid = SOLID_NOT;
+		self.nextthink = time + COIL_RESPAWN_DELAY;
+		self.think = coil_respawn;
+		return;
+	}
+
 	remove (self);
 };
 

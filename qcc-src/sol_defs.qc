@@ -28,6 +28,7 @@ void () NeedlerHome;
 .float bat_pp, bat_pr;
 .float heat_pp, heat_pr;
 .float over_pp, over_pr;
+.float over_pp_shake;	// r250: venting -- viewmodel shake + hiss are live
 .float charge_pp;
 .float pp_held;
 	// r205: plasma-pistol trigger edge latch (fires on press)

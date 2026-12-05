@@ -86,6 +86,8 @@ void() W_Precache =
     precache_model ("sprites/plasma_explosion.spr");
 	precache_sound ("weapons/plasma_blow.wav");
 	precache_sound ("weapons/plasma_throw.wav");
+	precache_sound ("weapons/plasma_charge.wav");	// r247: charge-up whine
+	precache_sound ("weapons/plasma_vent.wav");	// r250: overheat vent hiss
 	precache_sound ("weapons/pbounce.wav");
 	precache_model ("progs/s_smoke1.spr");		// Smoke from explosion
 
@@ -913,6 +915,31 @@ void(float damage, vector dir, INTEGER mod) TraceAttack =
 
 	org = trace_endpos - dir*4;
 
+	/* r252 (user: "the sniper particles on the surfaces it hit should just be
+	 * one single particle exactly where the shot landed. maybe one big grey
+	 * central, and if it hits a player then it can have 3-5 blood particles
+	 * spurt out"): a sniper round now leaves ONE mark on geometry -- placed
+	 * on the surface itself (trace_endpos + normal) instead of the generic
+	 * 8-dot burst 4 units back -- and on a body it sprays 3-5 blood dots
+	 * instead of the shield sparks. Barrels, coils and other breakables
+	 * still fall through to the normal paths below. */
+	if (self.weapon == WEAPON_SNIPER)
+	{
+		if (!trace_ent.takedamage)
+		{
+			particle (trace_endpos + trace_plane_normal*2, '0 0 0', 11, 1);
+			return;
+		}
+
+		if ((trace_ent.flags & FL_CLIENT) || (trace_ent.flags & FL_MONSTER))
+		{
+			blood_count = blood_count + 3 + floor(random()*3);
+			blood_org = org;
+			AddMultiDamage (trace_ent, damage, mod);
+			return;
+		}
+	}
+
 	if (trace_ent.takedamage && trace_ent.health <= 30)
 	{
 		blood_count = blood_count + 1;
@@ -950,8 +977,14 @@ void(float shotcount, vector dir, vector spread, INTEGER mod) FireBullets =
 	
 	makevectors(self.v_angle);
 
-	src = self.origin + v_forward*10;
-	src_z = self.absmin_z + self.size_z * 0.7;
+	/* r253 (user: "I dont think the bullet is tracking my crosshair"): the
+	 * vanilla trace starts at the WAIST. self.origin is 24 units above the
+	 * feet (VEC_HULL_MIN z -24) and view_ofs is 22 above that, so every
+	 * hitscan ray was a line PARALLEL to the crosshair but 22 units below
+	 * it: at 256 units that is 4.9 degrees (~60 px at 720p), and the scope
+	 * magnifies it. `src_z` was assigned here in 1996 and never used -- it
+	 * was meant to lift the trace, and never did. Start at the eye. */
+	src = self.origin + self.view_ofs + v_forward*10;
 
 	ClearMultiDamage ();
 
@@ -1168,6 +1201,23 @@ void() Plasma_Tick =
 	}
 	if (self.over_pr && self.heat_pr <= 0) self.over_pr = 0;
 
+	/* r250 (user: "when cooling down from reaching red, there should be a
+	 * cooldown sound, and the gun should kinda shake like its overheated"):
+	 * latch the vent state so the hiss and the viewmodel shake start once
+	 * when the gun locks out and are cleared when it is cool again. The
+	 * engine side is the v_vmshake cvar (view.c, CalcGunAngle). */
+	if ((self.over_pp || self.over_pr) && !self.over_pp_shake)
+	{
+		self.over_pp_shake = 1;
+		sound (self, CHAN_AUTO, "weapons/plasma_vent.wav", 1, ATTN_NORM);
+		stuffcmd (self, "v_vmshake 1\n");
+	}
+	else if (!self.over_pp && !self.over_pr && self.over_pp_shake)
+	{
+		self.over_pp_shake = 0;
+		stuffcmd (self, "v_vmshake 0\n");
+	}
+
 	// r204: switching away while the trigger is held used to leave charge_pp
 	// stuck above zero, and the release path in W_WeaponFrame then called
 	// W_Attack() on EVERY frame -- the new gun fired hundreds of times a
@@ -1181,6 +1231,13 @@ void() Plasma_Tick =
 	// plasma pistol charge: one second to full, then it burns battery
 	if (self.weapon == WEAPON_PPISTOL && self.button0 && !self.over_pp)
 	{
+		/* r247 (user: "the plasma weapons need a charging up sound effect"):
+		 * charge_pp climbs 0 -> 1.0 over exactly one second and was silent.
+		 * The sample is one second long and ends on an arming ping, so it
+		 * finishes right as the overcharge becomes available. CHAN_WEAPON
+		 * means the release/fire sound replaces it naturally. */
+		if (self.charge_pp == 0)
+			sound (self, CHAN_WEAPON, "weapons/plasma_charge.wav", 1, ATTN_NORM);
 		self.charge_pp = self.charge_pp + dt;
 		if (self.charge_pp > 1.0)
 		{
@@ -1268,18 +1325,29 @@ void () Plasma_Diffuse =
 	self.touch = SUB_Null;
 	if (other.takedamage) {
         // plasma weapons do lots of damage to shields, but low damage to body
+        /* r244 (user: "plasma pistol uncharged takes a billion hits to blow
+         * up a fusion coil"): the 0.3 body penalty was applied to EVERY
+         * target at or below 50 health, including objects. A fusion coil has
+         * 20 health, so an uncharged bolt (0.7 * 10 * 0.3) did 2.1 damage and
+         * a coil needed ~10 hits. The penalty is meant for flesh, so gate it
+         * on the target actually being a character. */
         float damage_modifier = 1;
-        if (other.health > 50) {
-            damage_modifier = 1.0;
-        } else if (other.health <= 50) {
-            damage_modifier = 0.3;
+        if (other.flags & FL_CLIENT || other.flags & FL_MONSTER) {
+            if (other.health > 50) {
+                damage_modifier = 1.0;
+            } else {
+                damage_modifier = 0.3;
+            }
         }
         // hit indicator
+        /* r244 (user: "I only want light blue and light purple"): the yellow
+         * 109 spark is gone from plasma entirely -- violet 144 + light blue
+         * 244 keep the whole weapon family in the blue/violet range. */
 		if (other.health >= 30) {
-		    particle (self.origin, '0 0 0', 109, ParticleScaled(5)); //yellow
+		    particle (self.origin, '0 0 0', 144, ParticleScaled(5)); //violet
             particle (self.origin, '0 0 0', 244, ParticleScaled(5)); //blue
 		} else {
-            particle (self.origin, '0 0 0', 109, ParticleScaled(3)); //yellow
+            particle (self.origin, '0 0 0', 144, ParticleScaled(3)); //violet
             particle (self.origin, '0 0 0', 244, ParticleScaled(2)); //blue
 		    spawn_touchblood (8);
 		}
@@ -1287,8 +1355,40 @@ void () Plasma_Diffuse =
     }
     else if (!trace_ent.takedamage)
     {
-        particle (self.origin, '0 0 0', 11, ParticleScaled(5)); //white
-        particle (self.origin, '0 0 0', 47, ParticleScaled(5)); //blue
+        /* r242/r243/r245 (user: wall hits were "a few pitiful grey dots", then
+         * "purple red shoots up blue sparks fall down", then "I still see
+         * yellow red blue"): the old pair was palette 11 (171,171,171 grey) +
+         * 47 (139,139,203 periwinkle). particle() carries NO random spread in
+         * this engine -- R_RunParticleEffect sets vel = dir*15 -- so one call
+         * with a vertical dir is a stream, not a splash. Fire several calls
+         * with random directions instead. The colours are exact indices since
+         * r245 (the engine no longer random-hops within the 8-entry ramp, and
+         * block 240-247 held brown/yellow/white neighbours of "light blue"). */
+        local vector pdir;
+        local float pi;
+
+        for (pi = 0; pi < 6; pi = pi + 1)
+        {
+            pdir_x = random() * 2 - 1;
+            pdir_y = random() * 2 - 1;
+            pdir_z = random() * 2 - 1;
+            particle (self.origin, pdir, 244, ParticleScaled(2)); //light blue
+        }
+        for (pi = 0; pi < 3; pi = pi + 1)
+        {
+            pdir_x = random() * 2 - 1;
+            pdir_y = random() * 2 - 1;
+            pdir_z = random() * 2 - 1;
+            particle (self.origin, pdir, 208, ParticleScaled(2)); //deep blue
+        }
+        for (pi = 0; pi < 6; pi = pi + 1)
+        {
+            pdir_x = random() * 2 - 1;
+            pdir_y = random() * 2 - 1;
+            pdir_z = random() * 2 - 1;
+            particle (self.origin, pdir, 144, ParticleScaled(2)); //light purple
+        }
+        particle (self.origin, '0 0 0', 245, ParticleScaled(4)); //pale blue sparkle
     }
     self.nextthink = time + .15;
 };
@@ -1299,7 +1399,7 @@ void( float w_heat ) W_FirePPistol =
 	local entity plasma;
 	local float ptake;
 	muzzleflash4();
-	sound (self, CHAN_WEAPON, "weapons/ppist.wav", 1, ATTN_NORM); 
+	sound (self, CHAN_AUTO, "weapons/ppist.wav", 1, ATTN_NORM); 
 
 	VK_smallkick(self);
 	
@@ -1362,21 +1462,35 @@ void( float w_heat ) W_FirePPistol =
 
 // r200: released overcharge - 10% battery, gun goes straight to a vent lock.
 // 40 * 10 in Plasma_Diffuse = 400 damage, which one-shots a 130 hp player.
-void() W_FirePPCharge =
+// r248 (user: "a charged shot should scale with the amount of charge. are you
+// implying its boolean charged vvs uncharged. the player should be rewarded
+// for holding a charge"): it WAS boolean -- under 1.0 s fired a plain
+// 7-damage bolt and at 1.0 s the full 400-damage overcharge, so 0.1 s and
+// 0.95 s cost the same and paid the same. The release now takes the charge
+// as an argument: anything held past 0.25 s fires a burst whose damage,
+// battery cost and heat all scale with the hold. The damage curve is
+// quadratic so the last part of the second is the valuable part --
+// power 0.5 (0.625 s hold) = 10.5 (~105 dmg), power 1.0 (1.0 s) = 40 (400 dmg).
+void(float charge) W_FirePPCharge =
 {
 	local entity plasma;
+	local float power;
+
+	power = (charge - 0.25) / 0.75;
+	if (power < 0) power = 0;
+	if (power > 1) power = 1;
 
 	sound (self, CHAN_WEAPON, "weapons/ppist.wav", 1, ATTN_NORM);
 	VK_smallkick(self);
 
-	self.bat_pp = self.bat_pp - 0.10;
+	self.bat_pp = self.bat_pp - 0.10 * power;
 	if (self.bat_pp < 0) self.bat_pp = 0;
-	self.heat_pp = 1.0;
-	self.over_pp = 1;
+	self.heat_pp = self.heat_pp + power;
+	if (self.heat_pp >= 1.0) { self.heat_pp = 1.0; self.over_pp = 1; }
 	W_UpdateAmmoCounts(self);
 
 	plasma = spawn ();
-	plasma.health = 40;
+	plasma.health = 0.7 + 39.3 * power * power;
 	plasma.owner = self;
 	plasma.movetype = 9;
 	plasma.solid = 2;
@@ -1404,7 +1518,7 @@ void () W_FirePlasmaRifle = {
     W_BloomAdd(WEAPON_PRIFLE);
 
     self.prifle_heat += 1;
-    sound (self, CHAN_WEAPON, "weapons/PR_fire.wav", 1, ATTN_NORM);
+    sound (self, CHAN_AUTO, "weapons/PR_fire.wav", 1, ATTN_NORM);
 
 
     VK_smallkick(self);
@@ -1491,7 +1605,7 @@ void () W_FireAR =
 
 	self.ammo_nails -= 1;
 	W_UpdateAmmoCounts(self);
-    sound (self, CHAN_WEAPON, "weapons/ar1.wav", 1, ATTN_NORM);
+    sound (self, CHAN_AUTO, "weapons/ar1.wav", 1, ATTN_NORM);
 
 	self.punchangle_x = -2;
 	muzzleflash2(); //ar flash
@@ -1513,7 +1627,7 @@ void () W_FireBR =
 
 	self.ammo_br -= 1;
 	W_UpdateAmmoCounts(self);
-	sound (self, CHAN_WEAPON, "weapons/br_fire.wav", 1, ATTN_NORM);
+	sound (self, CHAN_AUTO, "weapons/br_fire.wav", 1, ATTN_NORM);
 
 	self.punchangle_x = -2;
 	muzzleflash2(); // same flash as the AR
@@ -1535,7 +1649,7 @@ void() W_FireUzi =
 	local vector dir;
 
 	muzzleflash3(0.5, 11, 3);	// r118 (user): SMG flash half size; r118b: lateral 11 = on the uzi nozzle, lift 3 = midway (0 was low, 6 too high)
-	sound (self, CHAN_WEAPON, "weapons/uzi.wav", 1, ATTN_NORM);
+	sound (self, CHAN_AUTO, "weapons/uzi.wav", 1, ATTN_NORM);
 	self.ammo_hshells -= 1;
 	W_UpdateAmmoCounts(self);
 
@@ -1606,7 +1720,7 @@ void () NeedleExplode =
 {
 	self.enemy.needles -= 1;
 	T_Damage (self.enemy, self, self.owner, 4, MOD_SOLITUDE);
-	sound (self, CHAN_WEAPON, "weapons/crystal.wav", 1, ATTN_NORM);
+	sound (self, CHAN_AUTO, "weapons/crystal.wav", 1, ATTN_NORM);
 	if (NeedleFxAllowed(self.owner))	// r103: FX gate, never a firing gate
 	{
 		particle (self.origin, '6 6 6', 149, ParticleScaled(40));
@@ -1653,7 +1767,7 @@ void ( entity f_plyr, entity t_plyr, float at_height ) Add_Needle =
 		
 	if (t_plyr.needles >= 8) {	// r213: Halo 3 supercombine at 8 needles (was 12); damage deliberately unchanged at 150
 		t_plyr.needles -= 7;
-		sound (self, CHAN_WEAPON, "weapons/crystal.wav", 1, ATTN_NORM);
+		sound (self, CHAN_AUTO, "weapons/crystal.wav", 1, ATTN_NORM);
 		if (NeedleFxAllowed(f_plyr))	// r103: FX gate, never a firing gate
 		{
 			particle (self.origin, '0 0 8', 149, ParticleScaled(60));
@@ -2748,11 +2862,18 @@ void() W_Attack =
 		else if (self.pp_held)
 		{
 			self.pp_held = 0;
-			if (self.charge_pp >= 1.0)
+			if (self.charge_pp > 0.25)
 			{
-				W_FirePPCharge();
-				self.weaponframe = 16;  // r207: vent pose, cleared when over_pp ends
-				r = 0.6;
+				/* r248: scaled release -- how long the trigger was held IS
+				 * the damage. The full second still vents the gun. */
+				W_FirePPCharge(self.charge_pp);
+				if (self.charge_pp >= 1.0)
+				{
+					self.weaponframe = 16;  // r207: vent pose, cleared when over_pp ends
+					r = 0.6;
+				}
+				else
+					self.weaponframe = 1;
 			}
 			else
 			{
@@ -3132,6 +3253,121 @@ void() CycleWeaponCommand =
 
 /*
 ============
+CycleWeaponCommandBack
+
+r237: same chain as CycleWeaponCommand, walked backwards. Mac bind:
+MWHEELUP -> impulse 15 (down stays impulse 10), so scrolling up goes to the
+previous weapon instead of forward like both directions used to.
+============
+*/
+void() CycleWeaponCommandBack =
+{
+	local float w, old;
+	w = old = self.weapon;
+
+	if (cvar("custom_secondary") == WEAPON_NONE) {
+		return;
+	}
+	while (1)
+	{
+		switch (w) {
+			case WEAPON_PPISTOL:
+				w = WEAPON_SWORD;
+				break;
+			case WEAPON_SWORD:
+				w = WEAPON_SKULL;
+				break;
+			case WEAPON_SKULL:
+				w = WEAPON_PRIFLE;
+				break;
+			case WEAPON_PRIFLE:
+				w = WEAPON_NEEDLER;
+				break;
+			case WEAPON_NEEDLER:
+				w = IT_ROCKET_LAUNCHER;
+				break;
+			case IT_ROCKET_LAUNCHER:
+				w = WEAPON_SNIPER;
+				break;
+			case WEAPON_SNIPER:
+				w = WEAPON_UZI;
+				break;
+			case WEAPON_UZI:
+				w = WEAPON_BR;
+				break;
+			case WEAPON_BR:
+				w = WEAPON_AR;
+				break;
+			case WEAPON_AR:
+				w = WEAPON_SHOT;
+				break;
+			case WEAPON_SHOT:
+				w = WEAPON_PISTOL;
+				break;
+			case WEAPON_PISTOL:
+				w = WEAPON_PPISTOL;
+				break;
+			default:
+				bprint("ERROR: Weapon not found!\n");
+		}
+
+		// r212: BR ownership lives in .has_br, not in the .items bitmask
+		if (w == WEAPON_BR)
+		{
+			if (self.has_br)
+			{
+				W_WeaponSwitch (w);
+				return;
+			}
+		}
+		else if ( (self.items & w) )
+		{
+			W_WeaponSwitch (w);
+			return;
+		}
+		if (w == old)
+			return;
+	}
+};
+
+/*
+============
+W_SelectLoadoutWeapon
+
+r237: keys 1/2 on Mac = the two Custom Game Rules loadout slots, not fixed
+weapon numbers. Both slots are CVAR_SERVERINFO cvars the server can read, so
+the selection has to happen here rather than in the client bind.
+============
+*/
+void(float secondary) W_SelectLoadoutWeapon =
+{
+	local float w;
+
+	w = cvar(secondary ? "custom_secondary" : "custom_primary");
+
+	if (w == WEAPON_NOT_SET)
+	{
+		// Start_Weapon treats an unset primary as the AR; an unset secondary
+		// means the player carries no sidearm at all.
+		if (secondary)
+			return;
+		w = WEAPON_AR;
+	}
+	if (w == WEAPON_NONE || w == IT_NONE)
+		return;
+
+	if (w == WEAPON_BR)
+	{
+		if (self.has_br)
+			W_WeaponSwitch (WEAPON_BR);
+		return;
+	}
+	if (w != 0 && (self.items & w))
+		W_WeaponSwitch (w);
+};
+
+/*
+============
 ServerflagsCommand
 
 Just for development
@@ -3292,6 +3528,18 @@ void() ImpulseCommands =
             break;
         case 10:
             CycleWeaponCommand();
+            pre_player_pull(self);
+            break;
+        case 15: // r237: previous weapon (Mac MWHEELUP)
+            CycleWeaponCommandBack();
+            pre_player_pull(self);
+            break;
+        case 16: // r237: loadout primary (Custom Game Rules > Primary Weapon)
+            W_SelectLoadoutWeapon(0);
+            pre_player_pull(self);
+            break;
+        case 17: // r237: loadout secondary (Custom Game Rules > Secondary Weapon)
+            W_SelectLoadoutWeapon(1);
             pre_player_pull(self);
             break;
         case 11:
