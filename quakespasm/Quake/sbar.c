@@ -1220,7 +1220,12 @@ void Sbar_DeathmatchOverlay (void)
 	char	num[12];
 	scoreboard_t	*s;
 
-	GL_SetCanvas (CANVAS_LB); //johnfitz  (r61c: 1.2x zoom)
+	/* r240 (user: "it sits in the topl left corner, tiny"): the board was
+	 * rendering 1 px per virtual unit from the top-left -- i.e. with the
+	 * CANVAS_DEFAULT projection -- even though GL_SetCanvas(CANVAS_LB) is
+	 * called here, and forcing currentcanvas = CANVAS_INVALID did not help.
+	 * Stop asking the canvas dispatcher and set the leaderboard projection
+	 * and viewport ourselves; this is the CANVAS_LB math verbatim. */
 
 //    if (cl.stats[STAT_HEALTH] > 0) {
 //        pic = Draw_CachePic ("gfx/ranking.lmp");
@@ -1244,6 +1249,28 @@ void Sbar_DeathmatchOverlay (void)
 	           * uniform scaling must come from the canvas, not constants. */
 	if (CL_ServerTeamplay () && Sbar_LBTeams (l))   /* r68/r134: grouped columns */
 		goto teamcols;
+
+	/* r240: Sbar_LBTeams() calls GL_SetCanvas(CANVAS_DEFAULT) on entry and
+	 * then bails out (returns false) when the session has only one colour, so
+	 * the flat board below was drawn with the 1-px DEFAULT projection and
+	 * pinned itself to the top-left corner. The canvas must therefore be set
+	 * AFTER that call, not before it. */
+	{
+		float z = CLAMP (1.0, lb_scale.value, 3.0);
+		float u = 1.6f * (float)glheight / 544.0f;
+
+		currentcanvas = CANVAS_INVALID;
+		glMatrixMode (GL_PROJECTION);
+		glLoadIdentity ();
+		glOrtho ((double)(160.0f - 160.0f/z),
+		         (double)(160.0f - 160.0f/z + 640.0f/z),
+		         (double)(16.6667f + 200.0f/z), 16.6667f, -99999, 99999);
+		glViewport (glx + (int)((glwidth - 320*u) / 2),
+		            gly + (int)((glheight - 200*u) / 2),
+		            (int)(640.0f*u), (int)(200.0f*u));
+		glMatrixMode (GL_MODELVIEW);
+		glLoadIdentity ();
+	}
 
     /* r123: there was no way to see your own ping. The server answers the
      * client's periodic "ping" stringcmd (see the tail of this function),

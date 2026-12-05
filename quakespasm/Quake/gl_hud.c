@@ -1599,6 +1599,12 @@ void MiniDeathmatchOverlay (void)
         return;
     if (sb_showscores)          /* r73: score cluster hides under the leaderboard */
         return;
+    if (cl_scope.value)         /* r242: the scope lens owns the screen; the
+                                 * mode card/time were printed on top of it
+                                 * because this is drawn from Sbar_Draw, not
+                                 * from HUD_Draw, so r241's early return did
+                                 * not reach it */
+        return;
 
     /* visor: the score cluster and the gamemode/timer widget ride the
      * dome too (user: they are HUD). Drawn from Sbar_Draw outside
@@ -2282,12 +2288,12 @@ static void HUD_DrawScope (void)
     if (!scope_tried)
     {
         scope_tried = true;
-        if (COM_FileExists ("gfx/hud/scope_frame.png", NULL))
+        if (COM_FileExists ("gfx/HUD/scope_frame.png", NULL))
         {
-            pic_rect = Draw_CachePic ("gfx/hud/scope_frame.png");
+            pic_rect = Draw_CachePic ("gfx/HUD/scope_frame.png");
             scope_soft = true;
-            if (COM_FileExists ("gfx/hud/scope_frame_circle.png", NULL))
-                pic_circle = Draw_CachePic ("gfx/hud/scope_frame_circle.png");
+            if (COM_FileExists ("gfx/HUD/scope_frame_circle.png", NULL))
+                pic_circle = Draw_CachePic ("gfx/HUD/scope_frame_circle.png");
         }
         else
             pic_rect = Draw_CachePic ("gfx/ch/scope.lmp");
@@ -2398,6 +2404,17 @@ void HUD_Draw (void) {
         return;
     GL_SetCanvas(CANVAS_DEFAULT);
     HUD_DrawScope();    /* r234 (#17): full-screen lens mask while scoped */
+    if (cl_scope.value)
+    {   /* r241 (user: "the zoom doesnt hide the rest of the HUD"): while the
+         * scope is up the lens replaces the whole HUD -- health, ammo, radar
+         * and nameplates all go, like the reference shots.
+         * r249 (user: "when I zoom now, I lose teh hud crosshair, which should
+         * be kept in the zoom"): the aim point stays. Everything else still
+         * goes, so this is the one widget drawn through the scope. */
+        drawCrosshair();
+        GL_SetCanvas(oldcanvas);
+        return;
+    }
     /* visor: the dome is on for exactly this call tree; everything that
      * draws outside a warp window (menus, console, leaderboard shield,
      * perf overlay) sees the identity path. */
