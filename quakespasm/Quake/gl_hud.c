@@ -2231,6 +2231,158 @@ static void HUD_ModeCard (void)
                     0.76f, 0.78f, 0.82f, fade, dsz);
 }
 
+/* r234/r235 (#17): sniper scope overlay. QC's Draw_Scope (weapons.qc) already
+ * stuffcmds cl_scope 1/0 around every zoom and hides the viewmodel, so the
+ * engine only has to draw.
+ *
+ * r235 (user, Halo reference shot): the lens is a wide rounded rectangle and
+ * the field OUTSIDE it stays visible, dimmed -- not the 2022 opaque ellipse.
+ * gfx/hud/scope_frame.png is the generated sheet (tools/gen_scope_frame.py):
+ * 480x272 RGBA, alpha 0 inside the lens, 0.57 dark navy outside, light rim.
+ * Drawing it needs real alpha blending, which the HUD canvas only has for
+ * premultiplied textures, and alpha test must be off or the 0.57 field would
+ * be discarded. Falls back to the old gfx/CH/scope.lmp if the PNG is absent.
+ *
+ * Drawn before HUD_WarpEnter: the lens rim is a fixed screen-space frame, not
+ * a visor-warped widget. */
+/* one rounded-corner arc of the scope rim, as a thin triangle strip; caller
+ * owns the GL colour/blend state (screen space, y down, angles in degrees) */
+static void HUD_ScopeRimArc (float cx, float cy, float r, float t,
+                             float a0, float a1, int seg)
+{
+    int i;
+    glBegin (GL_TRIANGLE_STRIP);
+    for (i = 0; i <= seg; i++)
+    {
+        float ang = (a0 + (a1 - a0) * (float)i / (float)seg) * (float)M_PI / 180.0f;
+        float co = cosf (ang), si = sinf (ang);
+        glVertex2f (cx + (r - t * 0.5f) * co, cy + (r - t * 0.5f) * si);
+        glVertex2f (cx + (r + t * 0.5f) * co, cy + (r + t * 0.5f) * si);
+    }
+    glEnd ();
+}
+
+static void HUD_DrawScope (void)
+{
+    extern cvar_t r_zoom;
+    extern qboolean premul_hud;
+    static qpic_t *pic_rect, *pic_circle;
+    static qboolean scope_tried, scope_soft;
+    qboolean circle;
+    float s, lx0, lx1, ly0, ly1, cx, cy, rad, t, ca, cr, cg, cb, lw;
+    char label[8];
+
+    if (!cl_scope.value)
+        return;
+
+    /* r236 (user): the magnum gets the same treatment with a circular lens.
+     * IT_SHOTGUN is this fork's pistol slot (see getWeaponName). */
+    circle = ((int)cl.stats[STAT_ACTIVEWEAPON] == IT_SHOTGUN);
+
+    if (!scope_tried)
+    {
+        scope_tried = true;
+        if (COM_FileExists ("gfx/hud/scope_frame.png", NULL))
+        {
+            pic_rect = Draw_CachePic ("gfx/hud/scope_frame.png");
+            scope_soft = true;
+            if (COM_FileExists ("gfx/hud/scope_frame_circle.png", NULL))
+                pic_circle = Draw_CachePic ("gfx/hud/scope_frame_circle.png");
+        }
+        else
+            pic_rect = Draw_CachePic ("gfx/ch/scope.lmp");
+    }
+    if (!pic_rect)
+        return;
+    if (!scope_soft || !pic_circle)
+        circle = false;     /* missing art -> rectangular lens, never a mix */
+
+    s = (float)glheight / 272.0f;   /* authoring frame -> screen */
+
+    /* lens geometry, in fractions of the generated sheet; keep in sync with
+     * tools/gen_scope_frame.py (HW/HH/RADIUS/CIRCLE_R) */
+    lx0 = 0.225f * glwidth;
+    lx1 = 0.775f * glwidth;
+    ly0 = 0.2096f * glheight;
+    ly1 = 0.7904f * glheight;
+    cx = 0.5f * glwidth;
+    cy = 0.5f * glheight;
+    rad = (circle ? 82.0f : 9.0f) * s;
+
+    if (scope_soft)
+    {
+        glEnable (GL_BLEND);
+        glBlendFunc (premul_hud ? GL_ONE : GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+        glDisable (GL_ALPHA_TEST);
+        glColor4f (1, 1, 1, 1);
+    }
+
+    /* stretch to the viewport: 480x272 is the Vita frame and the same 1.765
+     * aspect as every window we ship, so the stretch is invisible. Only the
+     * soft dim field lives in the sheet -- it is flat colour, so upscaling it
+     * to a 1280x720 (or Retina) framebuffer costs nothing. */
+    Draw_StretchPic (0, 0, circle ? pic_circle : pic_rect, glwidth, glheight);
+
+    if (scope_soft)
+    {
+        /* The rim is vector, not texture: at 1280x720 the sheet would be
+         * upscaled 2.7x and the border would be a fat blur. Premultiplied
+         * blend (GL_ONE, GL_ONE_MINUS_SRC_ALPHA) -> rgb carries the alpha. */
+        t = q_max (1.0f, 1.15f * s);
+        ca = 0.88f;
+        cr = 198.0f/255.0f * ca; cg = 218.0f/255.0f * ca; cb = 242.0f/255.0f * ca;
+
+        glDisable (GL_TEXTURE_2D);
+        glColor4f (cr, cg, cb, ca);
+
+        if (circle)
+            HUD_ScopeRimArc (cx, cy, 82.0f * s, t, 0.0f, 360.0f, 64);
+        else
+        {
+            glBegin (GL_QUADS);
+            /* top, bottom, left, right straight runs */
+            glVertex2f (lx0 + rad, ly0 - t*0.5f); glVertex2f (lx1 - rad, ly0 - t*0.5f);
+            glVertex2f (lx1 - rad, ly0 + t*0.5f); glVertex2f (lx0 + rad, ly0 + t*0.5f);
+            glVertex2f (lx0 + rad, ly1 - t*0.5f); glVertex2f (lx1 - rad, ly1 - t*0.5f);
+            glVertex2f (lx1 - rad, ly1 + t*0.5f); glVertex2f (lx0 + rad, ly1 + t*0.5f);
+            glVertex2f (lx0 - t*0.5f, ly0 + rad); glVertex2f (lx0 + t*0.5f, ly0 + rad);
+            glVertex2f (lx0 + t*0.5f, ly1 - rad); glVertex2f (lx0 - t*0.5f, ly1 - rad);
+            glVertex2f (lx1 - t*0.5f, ly0 + rad); glVertex2f (lx1 + t*0.5f, ly0 + rad);
+            glVertex2f (lx1 + t*0.5f, ly1 - rad); glVertex2f (lx1 - t*0.5f, ly1 - rad);
+            glEnd ();
+
+            HUD_ScopeRimArc (lx0 + rad, ly0 + rad, rad, t, 180.0f, 270.0f, 10);
+            HUD_ScopeRimArc (lx1 - rad, ly0 + rad, rad, t, 270.0f, 360.0f, 10);
+            HUD_ScopeRimArc (lx1 - rad, ly1 - rad, rad, t,   0.0f,  90.0f, 10);
+            HUD_ScopeRimArc (lx0 + rad, ly1 - rad, rad, t,  90.0f, 180.0f, 10);
+        }
+
+        glColor3f (1, 1, 1);
+        glEnable (GL_TEXTURE_2D);
+        glDisable (GL_BLEND);
+        glEnable (GL_ALPHA_TEST);
+    }
+
+    if (!scope_soft)
+    {
+        /* legacy opaque art: repaint its baked "x2" swatch (mask area, clear
+         * of the lens rim) so only the live readout shows */
+        Draw_FillRGBA ((int)(316.0f * s), (int)(197.0f * s),
+                       (int)(28.0f * s), (int)(20.0f * s),
+                       39.0f/255.0f, 39.0f/255.0f, 51.0f/255.0f, 1.0f);
+    }
+
+    /* live magnification inside the lens, bottom-right (H2A placement) */
+    q_snprintf (label, sizeof (label), r_zoom.value >= 5.0f ? "6x" : "2x");
+    lw = Draw_TTFWidth (label, 9.0f * s);
+    if (circle)
+        Draw_TTFString ((int)(cx + 0.45f * rad - lw), (int)(cy + 0.33f * rad),
+                        label, 198/255.0f, 218/255.0f, 242/255.0f, 1.0f, 9.0f * s);
+    else
+        Draw_TTFString ((int)(lx1 - lw - 10.0f * s), (int)(ly1 - 18.0f * s),
+                        label, 198/255.0f, 218/255.0f, 242/255.0f, 1.0f, 9.0f * s);
+}
+
 void HUD_Draw (void) {
     int oldcanvas = currentcanvas;
     if (key_dest != key_game)   /* P2a: HUD hides for pause/menus/console */
@@ -2245,6 +2397,7 @@ void HUD_Draw (void) {
                                  * without the photo-mode side effects */
         return;
     GL_SetCanvas(CANVAS_DEFAULT);
+    HUD_DrawScope();    /* r234 (#17): full-screen lens mask while scoped */
     /* visor: the dome is on for exactly this call tree; everything that
      * draws outside a warp window (menus, console, leaderboard shield,
      * perf overlay) sees the identity path. */
