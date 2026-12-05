@@ -521,7 +521,14 @@ void R_RunParticleEffect (vec3_t org, vec3_t dir, int color, int count)
 		else
 		{
 			p->die = cl.time + 0.1*(rand()%5);
-			p->color = (color&~7) + (rand()&7);
+			/* r245 (user: "I still see yellow red blue"): the old
+			 * (color & ~7) + (rand()&7) hops to a random neighbour in the
+			 * same 8-entry ramp. Palette block 240-247 is a grab bag --
+			 * 240 brown, 243 yellow, 244 light blue, 245 pale blue,
+			 * 246 white, 247 dark red -- so asking for 244 "light blue"
+			 * sprayed brown, yellow, white and red sparks as well.
+			 * Honour the exact index the effect asked for. */
+			p->color = color;
 			p->type = pt_slowgrav;
 			for (j=0 ; j<3 ; j++)
 			{

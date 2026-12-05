@@ -62,6 +62,7 @@ cvar_t	v_iroll_level = {"v_iroll_level", "0.1", CVAR_NONE};
 cvar_t	v_ipitch_level = {"v_ipitch_level", "0.3", CVAR_NONE};
 
 cvar_t	v_idlescale = {"v_idlescale", "0", CVAR_NONE};
+cvar_t	v_vmshake = {"v_vmshake", "0", CVAR_NONE};	// r250: overheated viewmodel shake
 
 cvar_t	crosshair = {"crosshair", "0", CVAR_ARCHIVE};
 
@@ -832,6 +833,20 @@ void CalcGunAngle (void)
 	cl.viewent.angles[ROLL] -= v_idlescale.value * sin(cl.time*v_iroll_cycle.value) * v_iroll_level.value;
 	cl.viewent.angles[PITCH] -= v_idlescale.value * sin(cl.time*v_ipitch_cycle.value) * v_ipitch_level.value;
 	cl.viewent.angles[YAW] -= v_idlescale.value * sin(cl.time*v_iyaw_cycle.value) * v_iyaw_level.value;
+
+	/* r250 (user: "the gun should kinda shake like its overheated"): fast
+	 * jitter on the viewmodel only -- the camera stays steady, so it reads as
+	 * a gun rattling in the player's hands. QC sets v_vmshake 1 when the
+	 * plasma pistol/rifle latches its vent lock and 0 when it has cooled. */
+	if (v_vmshake.value > 0)
+	{
+		float t = cl.time;
+		/* r251 (user: "the shaking is a little extreme right now lmaoo"):
+		 * 1.8/1.3/1.1 degrees read as a seizure on a 16-unit gun. */
+		cl.viewent.angles[PITCH] += v_vmshake.value * 0.8f * sin(t * 63.0f);
+		cl.viewent.angles[YAW]   += v_vmshake.value * 0.55f * sin(t * 49.0f + 1.7f);
+		cl.viewent.angles[ROLL]  += v_vmshake.value * 0.45f * sin(t * 57.0f + 3.1f);
+	}
 }
 
 /*
@@ -1183,6 +1198,7 @@ void V_Init (void)
 	Cvar_RegisterVariable (&v_ipitch_level);
 
 	Cvar_RegisterVariable (&v_idlescale);
+	Cvar_RegisterVariable (&v_vmshake);	// r250: overheated viewmodel shake
 	Cvar_RegisterVariable (&crosshair);
 	Cvar_RegisterVariable (&gl_cshiftpercent);
 	Cvar_RegisterVariable (&gl_cshiftpercent_contents); // QuakeSpasm
