@@ -837,8 +837,22 @@ void drawPickupWeapon(void) {
     HUD_itoa((int)cl.stats[STAT_ARMOR], ammo);
     edgeR = glwidth*0.899 + Draw_TTFWidth (ammo, 12.75f*s);
     textx = edgeR - Draw_TTFWidth (prompt, 18.4f*s);
+    /* r263e (user): the button in front of this prompt is the pickup/reload
+     * action, so ask the player's binds instead of always drawing the Vita
+     * pad art. The glyph keeps the old box (14*s, same baseline) and stays
+     * right-aligned on the prompt, so only its width and shape change. */
+#ifdef VITA
     HUD_WarpPic((int)(textx - 14.0f*s - 8.0f*s), (int)(glheight*0.33 - 8*s - 4*s - 8.3f*s),
                 (14.0f*s), (14.0f*s), b_ybutton);
+#else
+    {
+        int gh = (int)(14.0f*s + 0.5f);
+        int gy = (int)(glheight*0.33 - 8*s - 4*s - 8.3f*s);
+
+        Draw_InputGlyph((int)(textx - 8.0f*s) - Draw_InputGlyphWidth("impulse 13", gh),
+                        gy, "impulse 13", gh);
+    }
+#endif
     Draw_TTFString((int)textx, glheight*0.33 - 8*s, prompt, 127/255.0, 191/255.0, 255/255.0, 0.7f, 18.4f*s);
 }
 
@@ -1093,11 +1107,22 @@ void drawGrenades() {
     {
         const char *m = "Melee";
         float ms = 16.15f*s;
+#ifdef VITA
         float mw = 28.0f*s, mh = 14.0f*s;
         float mx = edge - (mw + 8.0f*s + Draw_TTFWidth (m, ms));
         HUD_WarpPic ((int)mx, (int)(y1 - 13.0f*s), mw, mh, b_lshoulder);
         Draw_TTFString (mx + mw + 8.0f*s, y1, m,
                         171/255.0, 231/255.0, 255/255.0, 1, ms);
+#else
+        /* r263e (user): same treatment as the pickup prompt -- the melee
+         * action's own key, laid out from the glyph's measured width. */
+        int gh = (int)(14.0f*s + 0.5f);
+        float gw = Draw_InputGlyphWidth ("impulse 29", gh);
+        float mx = edge - (gw + 8.0f*s + Draw_TTFWidth (m, ms));
+        Draw_InputGlyph ((int)mx, (int)(y1 - 13.0f*s), "impulse 29", gh);
+        Draw_TTFString (mx + gw + 8.0f*s, y1, m,
+                        171/255.0, 231/255.0, 255/255.0, 1, ms);
+#endif
         return;
     }
     if (!nadename[0])
