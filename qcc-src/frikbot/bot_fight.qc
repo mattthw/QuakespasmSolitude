@@ -75,7 +75,7 @@ float(entity e) bot_size_player =
 
 void() bot_dodge_stuff =
 {
-	local entity foe, head;
+	local entity foe, head, coil;
 	local float avdist, foesz, flen, tsz;
 	local vector v;
 
@@ -221,6 +221,37 @@ while(head)
 				}
 			}
 			foe = foe._next;
+		}
+
+		/* r256 (user: "I want them to consider that when targeting a player who
+		 * is adjacent to a explbox, that the explbox may do more dps than
+		 * their weapon"): coils are not standalone targets -- they are only
+		 * interesting when the chosen enemy is standing beside one. The blast
+		 * is 160 damage over a 200 unit radius, which beats every bullet
+		 * weapon a bot carries, so a coil inside that footprint is worth
+		 * switching to, provided the bot can see it and is in range. Skill
+		 * gated so easy bots still just shoot the player. */
+		if (self.enemy != world && self.b_skill >= 2 && random() < 0.5)
+		{
+			coil = findradius(self.enemy.origin, 190);
+			while(coil)
+			{
+				if (coil.classname == "misc_explobox")
+				{
+					if (coil.health > 0)
+					{
+						if (vlen(coil.origin - self.origin) < 700)
+						{
+							if (fisible(coil))
+							{
+								self.enemy = coil;
+								break;
+							}
+						}
+					}
+				}
+				coil = coil.chain;
+			}
 		}
 	}
 };

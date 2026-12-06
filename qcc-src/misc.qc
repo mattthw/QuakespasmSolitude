@@ -206,16 +206,202 @@ void() coil_respawn =
 	self.classname = "misc_explobox";
 	self.takedamage = DAMAGE_AIM;
 	self.solid = SOLID_BBOX;
+	self.movetype = MOVETYPE_TOSS;
 	self.health = 20;
 	self.velocity = '0 0 0';
-	setmodel (self, "progs/Fusion_coil.mdl");
-	setsize (self, '-10 -10 0', '10 10 48');
+	self.avelocity = '0 0 0';
+	/* r258 (user: "they wont respawn"): come back where the box was placed,
+	 * not wherever the corpse happened to land -- and as itself, not always
+	 * as a fusion coil. */
+	setorigin (self, self.coil_home);
+	setmodel (self, self.coil_mdl);
+	self.flags = self.flags | FL_ONGROUND;
+	self.groundentity = world;
+	self.think = coil_shove;
+	self.nextthink = time + 0.25;
 };
 
+/* r256 (user: "does quake have any sense of physics? ... is it possible to
+ * make floor guns, fusion coils, entities move when you walk into them?"):
+ * walking into a TOSS bbox does not move it -- the player just stops against
+ * it. So the coil polls for a player inside its own footprint and shoves
+ * itself away, which reads as "you kicked it". 4 Hz, one findradius per coil. */
+void() coil_shove =
+{
+	local entity p;
+	local vector away;
+
+	self.nextthink = time + 0.25;
+	self.think = coil_shove;
+
+	if (self.solid != SOLID_BBOX)
+		return;
+
+	p = findradius (self.origin, 56);
+	while (p)
+	{
+		if ((p.flags & FL_CLIENT) && p.health > 0 && vlen(p.velocity) > 60)
+		{
+			away = self.origin - p.origin;
+			away_z = 0;
+			if (vlen(away) < 1)
+				away = '1 0 0';
+			self.velocity = normalize(away) * 110 + '0 0 90';
+			/* r259: yaw, not roll -- '0 0 N' is ROLL in Quake's angle order and
+		 * rolled the canister onto its side, right through the upright hull. */
+			self.avelocity = '0 120 0';
+			/* r257: same trap as the damage kick -- a resting box is
+			 * FL_ONGROUND and TOSS will not integrate any velocity. */
+			self.flags = self.flags - (self.flags & FL_ONGROUND);
+			self.groundentity = world;
+			return;
+		}
+		p = p.chain;
+	}
+};
+
+/* r256 (user: "Chain reactions with air detonation"): a destroyed coil is no
+ * longer an instant explosion. It goes inert, gets thrown away from whatever
+ * killed it, tumbles, and detonates a fraction of a second later -- so a
+ * chain reads as A pops -> B is launched -> B bursts in mid air -> C is
+ * launched, instead of the whole line popping on one frame. */
 void() barrel_explode =
 {
+	local entity corpse;
+
 	self.takedamage = DAMAGE_NO;
 	self.classname = "explo_box";
+	self.health = 0;
+
+	/* r258: the husk becomes inert scenery and is brought back at its spawn
+	 * point after COIL_RESPAWN_DELAY. A separate debris entity does the
+	 * flying and the mid-air burst, so a box that sails out of the world no
+	 * longer takes the respawn with it (the engine removes entities that
+	 * fall below -4096, and an invisible corpse never came back). */
+	self.solid = SOLID_NOT;
+	self.model = string_null;
+	self.velocity = '0 0 0';
+	self.avelocity = '0 0 0';
+	self.flags = self.flags | FL_ONGROUND;
+
+	if (deathmatch)
+	{
+		self.nextthink = time + COIL_RESPAWN_DELAY;
+		self.think = coil_respawn;
+	}
+	else
+		self.nextthink = 0;
+
+	corpse = spawn ();
+	corpse.classname = "coil_debris";
+	/* r260 (user: "it still goes through walls"): the debris is NOT
+	 * physics-simulated any more. The sv_phys instrumentation kept printing
+	 * "hit frac 0.00 n 0 1 0" -- the swept box started already inside
+	 * geometry ("startsolid"), and SV_Move then returns endpos == origin, so
+	 * SV_PushEntity can never push an overlapping box back out: the canister
+	 * rendered inside / through the wall. A traceline can never enter
+	 * geometry, so the arc is integrated in QC and the burst happens exactly
+	 * on the wall face. */
+	corpse.movetype = MOVETYPE_NONE;
+	corpse.solid = SOLID_NOT;
+	corpse.takedamage = DAMAGE_NO;
+	corpse.enemy = self.enemy;
+	corpse.owner = self.owner;
+	setmodel (corpse, self.coil_mdl);
+	/* r259 (user: "90% of its body sinks into the earth... checks at least
+	 * part of it is not going through"): r258 passed self.mins/self.maxs to
+	 * setsize, but those are progs-side variables the engine never fills in
+	 * (there is no "mins"/"maxs" in fielddefs), so the debris got a ZERO
+	 * hull -- a point trace that sinks through floors and slips through
+	 * walls. Use the real hull for each prop model. */
+	if (self.coil_mdl == "maps/b_exbox2.bsp")
+		setsize (corpse, '0 0 0', '32 32 32');
+	else
+		setsize (corpse, '-10 -10 0', '10 10 48');
+	setorigin (corpse, self.origin + '0 0 2');
+
+	if (self.enemy != world && vlen (self.origin - self.enemy.origin) > 1)
+		corpse.velocity = normalize (self.origin - self.enemy.origin) * 300 + '0 0 220';
+	else
+		corpse.velocity = '0 0 260';
+
+	corpse.avelocity = '0 120 0';	// r259: yaw (see coil_shove)
+	corpse.think = coil_debris_fly;
+	corpse.cnt = 0;						// r261: bounces so far
+	corpse.attack_finished = time + 0.35 + random() * 0.35;	// r262: longer fuse
+	corpse.nextthink = time + 0.02;
+
+	if (!deathmatch)
+		remove (self);
+};
+
+/* r260: per-frame ballistic step. Gravity is integrated by hand (800 u/s^2),
+ * the move is swept with a traceline so the debris can never end up inside a
+ * wall, and the burst happens at the impact point. A 0.25-0.55 s fuse keeps
+ * the r256 chain readable: A pops -> B is launched -> B bursts in mid air.
+ * r261 (user: "ricochet"): a wall hit now reflects the velocity about the
+ * surface normal at 55% speed instead of detonating; the canister only bursts
+ * on the ground or when the fuse runs out. */
+void() coil_debris_fly =
+{
+	local vector	step;
+	local float		dt, dot;
+
+	dt = 0.02;
+
+	self.velocity_z = self.velocity_z - 800 * dt;
+	step = self.velocity * dt;
+
+	traceline (self.origin, self.origin + step, FALSE, self);
+	if (trace_fraction < 1)
+	{
+		/* Back one unit out along the normal before doing anything else:
+		 * leaving the origin exactly on the face makes the next trace start
+		 * inside the brush, which is the startsolid trap r260 was written to
+		 * avoid. */
+		setorigin (self, trace_endpos + trace_plane_normal * 1);
+
+		if (trace_plane_normal_z > 0.7 || self.cnt >= 3)
+		{
+			self.think = coil_debris_detonate;
+			self.nextthink = time;
+			return;
+		}
+
+		dot = self.velocity_x * trace_plane_normal_x
+			+ self.velocity_y * trace_plane_normal_y
+			+ self.velocity_z * trace_plane_normal_z;
+		/* r262 (user: "how come they dont fly or spin as much now"): the
+		 * 0.55 restitution plus the floor-equals-detonate rule killed the
+		 * flight almost immediately. Bounce off floors as well, and keep
+		 * more energy, so a coil skips across the ground before it bursts. */
+		self.velocity = (self.velocity - trace_plane_normal * (2 * dot)) * 0.72;
+		if (trace_plane_normal_z > 0.7)
+			self.velocity_z = self.velocity_z + 70;	// hop instead of scrape
+		else
+			self.velocity_z = self.velocity_z + 40;
+		self.cnt = self.cnt + 1;
+		self.nextthink = time + 0.02;
+		return;
+	}
+
+	setorigin (self, self.origin + step);
+	/* r262: tumble on all three axes -- a single slow yaw read as sliding. */
+	self.angles_x = self.angles_x + 150 * dt;
+	self.angles_y = self.angles_y + 320 * dt;
+	self.angles_z = self.angles_z + 90 * dt;
+
+	if (time >= self.attack_finished)
+	{
+		self.think = coil_debris_detonate;
+		self.nextthink = time;
+		return;
+	}
+	self.nextthink = time + 0.02;
+};
+
+void() coil_debris_detonate =
+{
 	// did say self.owner, self.enemy should be set by Killed function
 	T_RadiusDamage (self, self.enemy, 160, 200, self, MOD_EXPLOBOX);
 	// r219 (user: "I like fire bc its a yellow coil not blue"): keep the fire
@@ -229,16 +415,8 @@ void() barrel_explode =
 	 * is the r219 decision too ("I like fire bc its a yellow coil"). */
 	CreateExplosion (self.origin + '0 0 32');
 
-	if (deathmatch)
-	{
-		/* r238: leave the (invisible) entity in place and respawn it. */
-		self.model = string_null;
-		self.solid = SOLID_NOT;
-		self.nextthink = time + COIL_RESPAWN_DELAY;
-		self.think = coil_respawn;
-		return;
-	}
-
+	/* r258: this entity is the flying corpse, not the prop -- the husk
+	 * handles the respawn, so the debris simply goes away. */
 	remove (self);
 };
 
@@ -253,7 +431,12 @@ void() misc_explobox =
 	local float     oldz;
 	
 	self.solid = SOLID_BBOX;
-	self.movetype = MOVETYPE_NONE;
+	/* r256 (user: "Coils slide/tumble when shot or walked into"): these used
+	 * to be MOVETYPE_NONE scenery. TOSS gives them gravity, and its physics
+	 * step applies avelocity every frame, so a kicked coil visibly rolls
+	 * while its bbox stays axis-aligned (the classic Quake look). The kick
+	 * itself comes from T_Damage (Combat.qc) and coil_shove below. */
+	self.movetype = MOVETYPE_TOSS;
 	precache_model ("progs/Fusion_coil.mdl");
 	setmodel (self, "progs/Fusion_coil.mdl");
 	setsize (self, '-10 -10 0', '10 10 48');
@@ -261,10 +444,14 @@ void() misc_explobox =
 	self.health = 20;
 	self.th_die = barrel_explode;
 	self.takedamage = DAMAGE_AIM;
+	self.think = coil_shove;
+	self.nextthink = time + 0.25;
 
 	self.origin_z = self.origin_z + 2;
 	oldz = self.origin_z;
 	droptofloor();
+	self.coil_home = self.origin;		// r258: where it comes back
+	self.coil_mdl = "progs/Fusion_coil.mdl";	// r258: and as what
 	if (oldz - self.origin_z > 250)
 	{
 		dprint ("item fell out of level at ");
@@ -298,6 +485,8 @@ void() misc_explobox2 =
 	self.origin_z = self.origin_z + 2;
 	oldz = self.origin_z;
 	droptofloor();
+	self.coil_home = self.origin;		// r258: where it comes back
+	self.coil_mdl = "maps/b_exbox2.bsp";	// r258: and as what
 	if (oldz - self.origin_z > 250)
 	{
 		dprint ("item fell out of level at ");

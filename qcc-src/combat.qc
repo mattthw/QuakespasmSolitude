@@ -237,7 +237,11 @@ void(entity targ, entity inflictor, entity attacker, float damage, INTEGER mod) 
 
 
 // figure momentum add
-	if ( (inflictor != world) && (targ.movetype == MOVETYPE_WALK) )
+	/* r256 (user: "add the same velocity += dir * damage * 1.75 knockback that
+	 * players get"): loose physics props now take the kick too. Entities with
+	 * takedamage == DAMAGE_NO return above, so items and gibs are unaffected. */
+	if ( (inflictor != world) && (targ.movetype == MOVETYPE_WALK
+		|| targ.movetype == MOVETYPE_TOSS || targ.movetype == MOVETYPE_BOUNCE) )
 	{
 		dir = targ.origin - (inflictor.absmin + inflictor.absmax) * 0.5;
 		dir = normalize(dir);
@@ -249,6 +253,17 @@ void(entity targ, entity inflictor, entity attacker, float damage, INTEGER mod) 
 		if (rj > 1 && attacker == targ) 
 			if (targ.classname == "player")
 				targ.velocity = targ.velocity + dir * damage * rj;
+
+		/* r257 (user: "I cant push them and they dont fly anywhere"): a
+		 * prop that was droptofloor()'d still carries FL_ONGROUND, and
+		 * SV_Physics_Toss returns immediately while that flag is set -- so
+		 * the velocity above was assigned and then never integrated. Lift
+		 * the prop off the floor so the kick actually moves it. */
+		if (targ.movetype == MOVETYPE_TOSS || targ.movetype == MOVETYPE_BOUNCE)
+		{
+			targ.flags = targ.flags - (targ.flags & FL_ONGROUND);
+			targ.groundentity = world;
+		}
 	}
 
 

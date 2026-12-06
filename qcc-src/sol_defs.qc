@@ -29,6 +29,8 @@ void () NeedlerHome;
 .float heat_pp, heat_pr;
 .float over_pp, over_pr;
 .float over_pp_shake;	// r250: venting -- viewmodel shake + hiss are live
+.vector coil_home;	// r258: where an exploding prop goes back to
+.string coil_mdl;	// r258: its own model, so boxes respawn as boxes
 .float charge_pp;
 .float pp_held;
 	// r205: plasma-pistol trigger edge latch (fires on press)

@@ -1331,12 +1331,18 @@ void () Plasma_Diffuse =
          * 20 health, so an uncharged bolt (0.7 * 10 * 0.3) did 2.1 damage and
          * a coil needed ~10 hits. The penalty is meant for flesh, so gate it
          * on the target actually being a character. */
+        /* r255 (user: "rifle should be usually better than pistol"): the old
+         * 1.0 / 0.3 pair had no shield reward, only a flesh punishment, so
+         * the plasma rifle fell to 18-27 DPS late in every fight -- the exact
+         * moment it matters. Shield burn 1.5x, flesh burn 0.75x. Rifle now
+         * runs 90-135 DPS on shields and 45-67 on flesh; the tap pistol is
+         * 70 / 35, so the rifle stays ahead in both states. */
         float damage_modifier = 1;
         if (other.flags & FL_CLIENT || other.flags & FL_MONSTER) {
             if (other.health > 50) {
-                damage_modifier = 1.0;
+                damage_modifier = 1.5;
             } else {
-                damage_modifier = 0.3;
+                damage_modifier = 0.75;
             }
         }
         // hit indicator
