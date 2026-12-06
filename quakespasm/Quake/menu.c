@@ -3370,6 +3370,74 @@ static void UNI_SetTexMode (int dir)
 		Cbuf_AddText ("gl_texturemode GL_NEAREST_MIPMAP_LINEAR\n");
 }
 
+/* r254 (user: "fit to resolution vs fill screen vs windowed borderless"): SDL
+ * gives QuakeSpasm two fullscreen flavours. vid_desktopfullscreen=1 is
+ * borderless at the monitor's native size -- it fills the screen without a
+ * mode switch; 0 is an exclusive mode at vid_width x vid_height. Both cvars
+ * are CVAR_ARCHIVE, so the choice is written to config.cfg. */
+/* The video cvars are file-static inside gl_vidsdl.c, so read them by name
+ * instead of linking to them (r254). */
+static float UNI_VidValue (const char *name, float def)
+{
+	cvar_t *v = Cvar_FindVar (name);
+	return v ? v->value : def;
+}
+
+static int UNI_DisplayIndex (void)
+{
+	if (UNI_VidValue ("vid_fullscreen", 1) <= 0)
+		return 0;
+	return UNI_VidValue ("vid_desktopfullscreen", 1) > 0 ? 1 : 2;
+}
+
+static const char *UNI_ShowDisplay (char *buf, int size)
+{
+	static const char *names[3] = {"Windowed", "Borderless", "Fullscreen"};
+	q_strlcpy (buf, names[UNI_DisplayIndex ()], size);
+	return buf;
+}
+
+static void UNI_SetDisplay (int dir)
+{
+	int mode = (UNI_DisplayIndex () + (dir < 0 ? 2 : 1)) % 3;
+
+	Cbuf_AddText (va ("vid_fullscreen %i\n", mode ? 1 : 0));
+	Cbuf_AddText (va ("vid_desktopfullscreen %i\n", mode == 1 ? 1 : 0));
+}
+
+/* Resolution only matters in Windowed and Fullscreen; Borderless ignores it. */
+static const int uni_res_modes[][2] =
+{
+	{ 960, 544 }, { 1280, 720 }, { 1600, 900 }, { 1920, 1080 }, { 2560, 1440 },
+};
+#define UNI_RES_COUNT ((int)(sizeof(uni_res_modes) / sizeof(uni_res_modes[0])))
+
+static const char *UNI_ShowRes (char *buf, int size)
+{
+	q_snprintf (buf, size, "%ix%i", (int)UNI_VidValue ("vid_width", 960),
+			(int)UNI_VidValue ("vid_height", 544));
+	return buf;
+}
+
+static void UNI_SetRes (int dir)
+{
+	int w = (int)UNI_VidValue ("vid_width", 960);
+	int h = (int)UNI_VidValue ("vid_height", 544);
+	int i, next;
+
+	for (i = 0; i < UNI_RES_COUNT; i++)
+		if (uni_res_modes[i][0] == w && uni_res_modes[i][1] == h)
+			break;
+
+	if (i == UNI_RES_COUNT)			// custom size: enter at an end
+		next = dir < 0 ? UNI_RES_COUNT - 1 : 0;
+	else
+		next = (i + (dir < 0 ? UNI_RES_COUNT - 1 : 1)) % UNI_RES_COUNT;
+
+	Cbuf_AddText (va ("vid_width %i\n", uni_res_modes[next][0]));
+	Cbuf_AddText (va ("vid_height %i\n", uni_res_modes[next][1]));
+}
+
 static void UNI_SetInvert (int dir)
 {
 	(void)dir;
@@ -3544,6 +3612,8 @@ static void UNI_ActionSpartan (int dir)
 
 static const uni_row_t uni_gfx_rows[] =
 {
+	{"Display",         NULL,          0,   2, 1,    0, 1, UNI_SetDisplay, UNI_ShowDisplay, "Windowed, borderless (fills the screen at desktop size) or exclusive fullscreen. Saved to preferences."},
+	{"Resolution",      NULL,          0,   4, 1,    0, 1, UNI_SetRes, UNI_ShowRes, "Window size for Windowed and Fullscreen. Borderless always uses the desktop size."},
 	{"Screen Size",     &scr_viewsize,  30, 120, 10,   0, 0, NULL, NULL, "Size of the 3D view in the window. Impact: none."},
 	{"Hide HUD",        &hide_hud,         0,   1, 1,   0, 0, NULL, NULL, "Hide the combat overlay for clean screenshots. Impact: none."},
 	{"Show FPS",        &hud_fps,          0,   2, 1,   0, 0, NULL, UNI_ShowFps, "Framerate readout: Off, Native (engine counter) or New (top-right chip). Impact: none."},

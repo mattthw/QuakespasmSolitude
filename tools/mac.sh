@@ -60,6 +60,16 @@ CF="-arch x86_64 -Wall -Wno-error=return-mismatch -Wno-return-mismatch -Wno-unus
 launch() {
   pkill -x Solitude 2>/dev/null || true
   rm -f "$REPO/solitude/mapshot.cfg"   # r94: normal launches must not inherit photo mode (flag was left by mapshot())
+  # r254 (user): let the SAVED preference decide the display mode. vid_fullscreen
+  # and vid_desktopfullscreen are archived, so the in-game Options > Graphics >
+  # Display row (Windowed / Borderless / Fullscreen) is honoured on the next
+  # launch with no flag at all. Fresh installs default to borderless fullscreen.
+  # `./mac.sh launch -window` still forces a window for debugging.
+  SCREENFLAG=""
+  for a in "$@"; do
+    case "$a" in -window|-w|window) SCREENFLAG="-window" ;; esac
+  done
+
   # r94: start at the MAIN MENU (no auto +map) and force hud_mapshot 0 so a
   # leftover photo-mode cvar from a prior mapshot run can never hide the HUD.
   # r153: no -game solitude either (see server()) -- the engine already adds the
@@ -68,7 +78,7 @@ launch() {
   # just says "Solitude" -> "Server is using a different gamedir" on connect.
 
   open "$BUNDLE" --args -nolauncher -basedir "$REPO" \
-    -window -condebug +exec config-mac.cfg +hud_mapshot 0 "$@"
+    $SCREENFLAG -condebug +exec config-mac.cfg +hud_mapshot 0 "$@"
   echo "Solitude launched: main menu (log: $BUNDLE/../qconsole.log)"
 }
 
