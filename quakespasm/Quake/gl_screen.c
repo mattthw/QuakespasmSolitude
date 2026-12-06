@@ -1104,9 +1104,9 @@ void SCR_DrawNotifyString (void)
 		M_PrintWhite (x, coords.grid[0][i].yp, line[i]);
 	}
 	M_PrintWhite (coords.grid[0][nl].xp, coords.grid[0][nl].yp, "Yes");
-	Draw_NavGlyph (coords.grid[0][nl].xp + 4*CHARZ, coords.grid[0][nl].yp - 4, b_abutton, K_ENTER, 16); // r263
+	Draw_NavGlyph (coords.grid[0][nl].xp + 4*CHARZ, coords.grid[0][nl].yp - 4, b_abutton, K_ENTER, 14); // r263
 	M_PrintWhite (coords.grid[1][nl].xp, coords.grid[1][nl].yp, "No");
-	Draw_NavGlyph (coords.grid[1][nl].xp + 3*CHARZ, coords.grid[1][nl].yp - 4, b_bbutton, K_ESCAPE, 16); // r263
+	Draw_NavGlyph (coords.grid[1][nl].xp + 3*CHARZ, coords.grid[1][nl].yp - 4, b_bbutton, K_ESCAPE, 14); // r263
 }
 
 /*

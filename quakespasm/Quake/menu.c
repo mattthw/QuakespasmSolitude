@@ -62,6 +62,11 @@ static qboolean UNI_EditorVisible (void);	// r101
 static qboolean UNI_TabVisible (int tab);	// r101
 static void M_Draw_Scrollbar (struct MenuCoords *coords, int rowh, int total, size_t first, int shown);
 static int M_HintTop (int y, qboolean keycap);	// r263: glyph vertical alignment (defined with the hint layer)
+/* r263b: one hint glyph height for the whole menu. 14 virtual px sits the key
+ * label (0.56*14 = 7.8) on the same cap height as the 16px hint words (7.7),
+ * so a cap reads as a boxed version of the word beside it instead of a block
+ * twice its size (user: caps looked heavy at 16). */
+#define HINT_GLYPH_H	14
 cvar_t	perf_preset = {"perf_preset", "2", CVAR_ARCHIVE};	// perf B7 - 1/2/3 = last preset applied, 0 = custom; ships Balanced
 cvar_t	perf_custom_backup = {"perf_custom_backup", "", CVAR_ARCHIVE};	// perf B9b: the 12 preset-controlled knob values x100, space separated -- "Custom remembers your mix"
 
@@ -441,10 +446,10 @@ void M_Main_Draw (void)
      * panel's bounds + padding (user): measure icon+text, subtract from the
      * panel's right edge. r263: the glyph asks the draw layer what Select is
      * on this platform (pad art on the Vita, ENT keycap on the Mac). */
-    {  int hintw = Draw_NavGlyphWidth (b_abutton, K_ENTER, 16) + 2 + (int)Draw_TTFWidth ("Select", 16.0f); // r112: funnel draws main at 16
+    {  int hintw = Draw_NavGlyphWidth (b_abutton, K_ENTER, HINT_GLYPH_H) + 2 + (int)Draw_TTFWidth ("Select", 16.0f); // r112: funnel draws main at 16
     int hintx = main_x_offset_pixels + main_pixel_width - 8 - hintw;
     int tx = hintx;
-    tx += Draw_NavGlyph (tx, M_HintTop (PixHeight(1)-MVS+TEXT_YMARGIN, true), b_abutton, K_ENTER, 16);
+    tx += Draw_NavGlyph (tx, M_HintTop (PixHeight(1)-MVS+TEXT_YMARGIN, true), b_abutton, K_ENTER, HINT_GLYPH_H);
     tx += 2;
     M_PrintWhite(tx, PixHeight(1)-MVS+TEXT_YMARGIN, "Select"); //tip
     }
@@ -2123,9 +2128,9 @@ void M_Quit_Draw (void)
     struct MenuCoords coords = Draw_WindowGrid("Quit", 2, MVS_P, 2, 0.2, 1.0, -1, false);
     M_PrintWhite (coords.grid[0][0].xp, coords.grid[0][0].yp, "Ready to retire, Chief?");
     M_PrintWhite (coords.grid[0][1].xp, coords.grid[0][1].yp, "Yes");
-    Draw_NavGlyph (coords.grid[0][1].xp + 4*CHARZ, M_HintTop (coords.grid[0][1].yp, true), b_abutton, K_ENTER, 16); // r263
+    Draw_NavGlyph (coords.grid[0][1].xp + 4*CHARZ, M_HintTop (coords.grid[0][1].yp, true), b_abutton, K_ENTER, HINT_GLYPH_H); // r263
     M_PrintWhite (coords.grid[1][1].xp, coords.grid[1][1].yp, "No");
-    Draw_NavGlyph (coords.grid[1][1].xp + 3*CHARZ, M_HintTop (coords.grid[1][1].yp, true), b_bbutton, K_ESCAPE, 16); // r263
+    Draw_NavGlyph (coords.grid[1][1].xp + 3*CHARZ, M_HintTop (coords.grid[1][1].yp, true), b_bbutton, K_ESCAPE, HINT_GLYPH_H); // r263
 }
 
 //=============================================================================
@@ -3984,12 +3989,12 @@ void M_Options_Draw (void)
 		{	// native aspect at 16px tall; the 0.6 fade (r79b) reads as
 			// "disabled tab" per user. r263: off the Vita these are the
 			// [ / ] keycaps the tab handlers actually accept.
-			int		lw = Draw_NavGlyphWidth (b_lt, '[', 16);
-			int		rw = Draw_NavGlyphWidth (b_rt, ']', 16);
+			int		lw = Draw_NavGlyphWidth (b_lt, K_LEFTARROW, HINT_GLYPH_H);
+			int		rw = Draw_NavGlyphWidth (b_rt, K_RIGHTARROW, HINT_GLYPH_H);
 			int		lx = coords.x0 + (slotw - lw) / 2;
 			int		rx = coords.x0 + coords.panelw - slotw + (slotw - rw) / 2;
-			Draw_NavGlyph (lx, bandy + ih - 15 - 4, b_lt, '[', 16);
-			Draw_NavGlyph (rx, bandy + ih - 15 - 4, b_rt, ']', 16);
+			Draw_NavGlyph (lx, bandy + ih - 15 - 4, b_lt, K_LEFTARROW, HINT_GLYPH_H);
+			Draw_NavGlyph (rx, bandy + ih - 15 - 4, b_rt, K_RIGHTARROW, HINT_GLYPH_H);
 		}
 		{
 			//r101: labels ride the packed slot positions too
@@ -4651,12 +4656,12 @@ void M_Matchmaking_Map_Draw (void) {
                     0.055f, 0.075f, 0.135f, 1.0f);
         {
             /* r263: [ / ] keycaps off the Vita, pad art on it */
-            int	lw = Draw_NavGlyphWidth (b_lt, '[', 16);
-            int	rw = Draw_NavGlyphWidth (b_rt, ']', 16);
+            int	lw = Draw_NavGlyphWidth (b_lt, K_LEFTARROW, HINT_GLYPH_H);
+            int	rw = Draw_NavGlyphWidth (b_rt, K_RIGHTARROW, HINT_GLYPH_H);
             int	lx = coords.x0 + (slotw - lw) / 2;
             int	rx = coords.x0 + coords.panelw - slotw + (slotw - rw) / 2;
-            Draw_NavGlyph (lx, bandy + ih - 15 - 4, b_lt, '[', 16);
-            Draw_NavGlyph (rx, bandy + ih - 15 - 4, b_rt, ']', 16);
+            Draw_NavGlyph (lx, bandy + ih - 15 - 4, b_lt, K_LEFTARROW, HINT_GLYPH_H);
+            Draw_NavGlyph (rx, bandy + ih - 15 - 4, b_rt, K_RIGHTARROW, HINT_GLYPH_H);
         }
         for (i = 0; i < NUM_EPISODES; i++)
         {
@@ -5040,8 +5045,8 @@ static void M_HintItemInit (hint_item_t *it, const char *cmd, qpic_t *vita, int 
 static int M_HintItemW (const hint_item_t *it)
 {
     if (it->cmd)
-        return Draw_InputGlyphWidth (it->cmd, 16);
-    return Draw_NavGlyphWidth (it->vita, it->mackey, 16);
+        return Draw_InputGlyphWidth (it->cmd, HINT_GLYPH_H);
+    return Draw_NavGlyphWidth (it->vita, it->mackey, HINT_GLYPH_H);
 }
 
 /* r263: keycaps and the mouse silhouette are drawn for the 14px TTF line the
@@ -5049,11 +5054,16 @@ static int M_HintItemW (const hint_item_t *it)
  * pixel-identical to r262. */
 static int M_HintTop (int y, qboolean keycap)
 {
-#ifdef VITA
+    /* r263b: measured on a live capture -- a hint word's glyph block is
+     * y+1..y+8 (M_PrintWhite passes cy+8 as the baseline and the cap is 0.479
+     * of its 16px size), centre y+4.5. A keycap of height h centres on it at
+     * y - (h/2 - 4.5): -3 now that HINT_GLYPH_H is 14 (-4 was the 16px number,
+     * and -8 pushed the cap 4px above the word). */
     (void) keycap;
-    return y - 4;
+#ifdef VITA
+    return y - 4;	/* pad art keeps its historic lift */
 #else
-    return keycap ? y - 1 : y - 4;
+    return y - 3;
 #endif
 }
 
@@ -5062,9 +5072,9 @@ static void M_HintItem (int *x, int y, const hint_item_t *it)
     int top = M_HintTop (y, (it->cmd || it->mackey) ? true : false);
 
     if (it->cmd)
-        *x += Draw_InputGlyph (*x, top, it->cmd, 16);
+        *x += Draw_InputGlyph (*x, top, it->cmd, HINT_GLYPH_H);
     else
-        *x += Draw_NavGlyph (*x, top, it->vita, it->mackey, 16);
+        *x += Draw_NavGlyph (*x, top, it->vita, it->mackey, HINT_GLYPH_H);
 }
 
 static void M_Draw_HintY (int type, struct MenuCoords mc, int y) {
@@ -5135,8 +5145,11 @@ static void M_Draw_HintY (int type, struct MenuCoords mc, int y) {
          * MATCH_BOTTOM's "Game Options"/"Maps" belong to Custom Games and were
          * simply the wrong words here. b_ybutton holds the square art,
          * b_xbutton the triangle art (see Glyph_PadPic). */
-        HINTI(b_ybutton, 'g'); HINTW("Browse");         /* square -> K_XBUTTON */
-        HINTI(b_xbutton, 'm'); HINTW("Advanced");       /* triangle -> K_YBUTTON */
+        /* r263b (user: "matchmaking missing icons for things like browse"):
+         * the desktop keys this screen really reads are b / t (M_Lobbies_Key),
+         * not the g / m aliases other pages use. */
+        HINTI(b_ybutton, 'b'); HINTW("Browse");         /* square -> K_XBUTTON */
+        HINTI(b_xbutton, 't'); HINTW("Advanced");       /* triangle -> K_YBUTTON */
     } else if (type == MATCH_BROWSE_TOP) {
         /* r167 (user): the lobby popup gained a playlist filter and a sort
          * cycle, plus a rescan that does not need a keyboard.
@@ -5149,9 +5162,12 @@ static void M_Draw_HintY (int type, struct MenuCoords mc, int y) {
         extern qpic_t *b_lt, *b_rt;   /* L/R shoulder art (gl_hud.c) */
         HINTI(b_bbutton, K_ESCAPE); HINTW("Back");
         HINTI(b_abutton, K_ENTER); HINTW("Select");
+        /* r263c (user): the rescan is called Refresh, and the bumper sits to
+         * the LEFT of the left/right filter pair. f / s / r are the real
+         * desktop keys here (M_Lobbies_Key). */
+        HINTI(b_lt, 'r'); HINTW("Refresh");
         HINTI(b_left, K_LEFTARROW); HINTI(b_right, K_RIGHTARROW); HINTW("Filter");
-        HINTI(b_lt, '['); HINTW("Scan");   /* r263: '[' / ']' are the Mac aliases (r81 legend) */
-        HINTI(b_rt, ']'); HINTW("Sort");
+        HINTI(b_rt, 's'); HINTW("Sort");
     } else if (type == SELECT_DELETE) {
         HINTI(b_bbutton, K_ESCAPE); HINTW("Back");
         HINTI(b_abutton, K_ENTER); HINTW("Edit");
@@ -5195,17 +5211,6 @@ static void M_Draw_HintY (int type, struct MenuCoords mc, int y) {
 /* r156 (user: "the hintes arent centered?"): M_Draw_HintY measures its whole
  * group and centres it in the window (r76). The Mac lobby screen prints plain
  * text instead of Vita arm art, so it needs the same arithmetic. */
-static void M_PrintHintCentred (struct MenuCoords mc, int y, const char *text)
-{
-    int lx = (int)mc.grid[0][mc.rows].x;
-    int rx = (int)(mc.grid[mc.cols - 1][mc.rows].x + mc.colw);
-    int w = (int)Draw_TTFWidth (text, 14.0f);
-    int x = lx + ((rx - lx) - w) / 2;
-
-    if (x < mc.grid[0][mc.rows].xp + CHARZ)
-        x = mc.grid[0][mc.rows].xp + CHARZ;
-    M_PrintWhite (x, y, text);
-}
 
 void M_Draw_Hint (int type, struct MenuCoords mc)
 {
@@ -5428,24 +5433,12 @@ void M_Matchmaking_Draw (void)
             y += pitch;
         }
 
-        hx = rx + (rw - (Draw_NavGlyphWidth (b_lt, '[', 16) + Draw_NavGlyphWidth (b_rt, ']', 16)) - (int)(Draw_TTFWidth ("Remove", 14.0f) + Draw_TTFWidth ("Add", 14.0f)) - 4*CHARZ) / 2;
+        hx = rx + (rw - (Draw_NavGlyphWidth (b_lt, '[', HINT_GLYPH_H) + Draw_NavGlyphWidth (b_rt, ']', HINT_GLYPH_H)) - (int)(Draw_TTFWidth ("Remove", 14.0f) + Draw_TTFWidth ("Add", 14.0f)) - 4*CHARZ) / 2;
         hy = y + 2;
         /* r263: [ / ] off the Vita (r81 legend), pad art on it */
-        hx += Draw_NavGlyph (hx, M_HintTop (hy, true), b_lt, '[', 16); M_HintWord(&hx, hy, "Remove");
-        hx += Draw_NavGlyph (hx, M_HintTop (hy, true), b_rt, ']', 16); M_HintWord(&hx, hy, "Add");
+        hx += Draw_NavGlyph (hx, M_HintTop (hy, true), b_lt, '[', HINT_GLYPH_H); M_HintWord(&hx, hy, "Remove");
+        hx += Draw_NavGlyph (hx, M_HintTop (hy, true), b_rt, ']', HINT_GLYPH_H); M_HintWord(&hx, hy, "Add");
     }
-
-#ifndef VITA
-    /* r81: PC key legend -- what the Vita pad buttons map to here */
-    {
-        float ls = 12.0f;
-        int lrx = (int)(320 * MENU_SCALE) - 8;
-        const char *leg1 = "Enter:Cross  Esc:Circle  g:Square";
-        const char *leg2 = "m:Triangle  [:L1  ]:R1";
-        Draw_TTFString (lrx - (int)Draw_TTFWidth (leg1, ls), (int)(200 * MENU_SCALE) - 22, leg1, 0.65, 0.70, 0.80, 0.85f, ls);
-        Draw_TTFString (lrx - (int)Draw_TTFWidth (leg2, ls), (int)(200 * MENU_SCALE) - 8, leg2, 0.65, 0.70, 0.80, 0.85f, ls);
-    }
-#endif
 }
 
 void M_Matchmaking_Submenu_Key (int dir)
@@ -6631,33 +6624,18 @@ void M_Lobbies_Draw (void)
 	M_Print (mc.grid[1][1].xp, mc.grid[1][1].yp, M_Lobby_PlaylistName ());
 	M_PrintWhite (mc.grid[0][0].xp, mc.grid[0][2].yp, "START MATCHMAKING");
 
-#ifdef VITA
-	M_Draw_HintY (MATCH_LOBBY_BOTTOM, mc, topbar + 5);   /* r144: arm art is Vita-only */
-#else
 	/* r151 (user): browse/advanced belong on the bar above the map art,
-	 * exactly where Custom Games puts its action hints. */
-	M_PrintHintCentred (mc, topbar + 5, "B Browse    T Advanced");
-#endif
+	 * exactly where Custom Games puts its action hints. r263b: no #ifdef --
+	 * the glyph layer answers with arm art on the Vita and keycaps here. */
+	M_Draw_HintY (MATCH_LOBBY_BOTTOM, mc, topbar + 5);
 	botbar = (int)mc.grid[0][mc.rows].yp;
 	/* r161 (user: "the arrows and select are still not conditional"): the bar
 	 * follows the row. NETWORK/PLAYLIST are changed with left/right; the lobby
 	 * rows and START MATCHMAKING are entered with A. */
 	if (lobby_cursor < LOBBY_FILTERS)
-	{
-#ifdef VITA
 		M_Draw_HintY (MATCH_SCROLL_TOP, mc, botbar);
-#else
-		M_PrintHintCentred (mc, botbar, "Left/Right Change    Esc Back");
-#endif
-	}
 	else
-	{
-#ifdef VITA
 		M_Draw_HintY (MATCH_MAIN_TOP, mc, botbar);
-#else
-		M_PrintHintCentred (mc, botbar, "Enter Select    Esc Back");
-#endif
-	}
 
 	if (lobby_browse)
 	{
@@ -6882,15 +6860,10 @@ void M_Lobbies_Draw (void)
 		}
 
 		/* r152 (user): the browser needs hints of its own; r156 centred them. */
-#ifdef VITA
+		/* r169 (user): desktop hints name the desktop keys only -- the
+		 * arrows cycle the filter, F filter, S sort, R rescan, B/T browse
+		 * and advanced. r263b: same glyph row on both platforms. */
 		M_Draw_HintY (MATCH_BROWSE_TOP, bc, (int)bc.grid[0][bc.rows].yp);
-#else
-		/* r169 (user: "you cant say LB on mac but have the bind something
-		 * else"): desktop hints name the desktop keys only -- arrow keys
-		 * and F cycle the filter, S the sort, R rescans, T advanced. */
-		M_PrintHintCentred (bc, (int)bc.grid[0][bc.rows].yp,
-				    "Enter Select   Esc Back   F Filter   S Sort   R Rescan");
-#endif
 	}
 }
 

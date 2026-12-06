@@ -1045,8 +1045,9 @@ static qpic_t *Glyph_PadPic (int keynum)
 	return NULL;
 }
 
-/* up to three upper-case glyphs per cap, so every cap is about the same size
- * as the pad art next to it ("F1", "SPC", "UP", "MWUP" would be too wide) */
+/* r263b: real key names, not abbreviations -- the hint should read like the
+ * key does ("Enter", "Esc", "Left"). Menu-only names stay short enough for a
+ * 480px Vita menu and an "or" chain of three. */
 static void Glyph_Label (int keynum, char *buf, int bufsz)
 {
 	const char	*s = NULL;
@@ -1061,44 +1062,76 @@ static void Glyph_Label (int keynum, char *buf, int bufsz)
 
 	switch (keynum)
 	{
-	case K_SPACE:		s = "SPC";	break;
-	case K_ENTER:		s = "ENT";	break;
-	case K_KP_ENTER:	s = "ENT";	break;
-	case K_ESCAPE:		s = "ESC";	break;
-	case K_TAB:		s = "TAB";	break;
-	case K_BACKSPACE:	s = "DEL";	break;
-	case K_UPARROW:		s = "UP";	break;
-	case K_DOWNARROW:	s = "DN";	break;
-	case K_LEFTARROW:	s = "LT";	break;
-	case K_RIGHTARROW:	s = "RT";	break;
-	case K_SHIFT:		s = "SHF";	break;
-	case K_CTRL:		s = "CTL";	break;
-	case K_ALT:		s = "ALT";	break;
-	case K_INS:		s = "INS";	break;
-	case K_DEL:		s = "DEL";	break;
-	case K_PGUP:		s = "PGU";	break;
-	case K_PGDN:		s = "PGD";	break;
-	case K_HOME:		s = "HOM";	break;
-	case K_END:		s = "END";	break;
+	case K_SPACE:		s = "Space";	break;
+	case K_ENTER:		s = "Enter";	break;
+	case K_KP_ENTER:	s = "Enter";	break;
+	case K_ESCAPE:		s = "Esc";	break;
+	case K_TAB:		s = "Tab";	break;
+	case K_BACKSPACE:	s = "Delete";	break;
+	case K_UPARROW:		s = "Up";	break;
+	case K_DOWNARROW:	s = "Down";	break;
+	case K_LEFTARROW:	s = "Left";	break;
+	case K_RIGHTARROW:	s = "Right";	break;
+	case K_SHIFT:		s = "Shift";	break;
+	case K_CTRL:		s = "Ctrl";	break;
+	case K_ALT:		s = "Alt";	break;
+	case K_INS:		s = "Ins";	break;
+	case K_DEL:		s = "Del";	break;
+	case K_PGUP:		s = "PgUp";	break;
+	case K_PGDN:		s = "PgDn";	break;
+	case K_HOME:		s = "Home";	break;
+	case K_END:		s = "End";	break;
 	}
 
 	if (!s)
-		s = Key_KeynumToString (keynum);	/* "F1".."F12", "MWHEELUP"... */
+		s = Key_KeynumToString (keynum);	/* "F1".."F12", "Mouse4"... */
 
-	for (i = 0; i < bufsz - 1 && s[i] && i < 3; i++)
-		buf[i] = (char)toupper (s[i]);
+	for (i = 0; i < bufsz - 1 && s[i] && i < 12; i++)
+		buf[i] = s[i];
 	buf[i] = 0;
 }
 
-static float Glyph_CapFont (int h)
+/* label + face size + cap width, shared by the width query and the drawing so
+ * the two can never disagree */
+/* r263b: measured (live capture, 3360x2100 device px) -- the body face draws
+ * cap height at 0.479 * size. Both the label size and its baseline derive from
+ * it, so a bigger font does not drift off centre again. */
+#define GLYPH_CAP_RATIO	0.479f
+
+static void Glyph_CapMetrics (int keynum, int h, char *label, int labelsz, float *fs, int *w)
 {
-	return h * 0.66f;
+	int	pad;
+
+	Glyph_Label (keynum, label, labelsz);
+	/* r263b: measured off a live capture, not guessed -- the body face draws
+	 * cap height at 0.479 * size (a "size 16" menu line is 7.7px of cap), so
+	 * a label that should read as 56% of the key height needs size 1.17*h.
+	 * The old 0.72*h factor was computed from the wrong assumption and left
+	 * the text tiny (user: "still too small font"). */
+	*fs = (label[1] ? (float)h * 0.56f : (float)h * 0.64f) / GLYPH_CAP_RATIO;
+	pad = (h * 32) / 100;
+	if (pad < 3)
+		pad = 3;
+	*w = (int)(Draw_TTFWidth (label, *fs) + 0.5f) + 2 * pad;
+	if (*w < h)
+		*w = h;
+}
+
+/* r263c (user): the four arrow keys are hints in their own right (tab strips,
+ * the lobby filter), and a cap reading "Left" is both wide and silly. Draw a
+ * key with a triangle in it instead. */
+static qboolean Glyph_IsArrowKeynum (int keynum)
+{
+	return (keynum == K_LEFTARROW || keynum == K_RIGHTARROW ||
+		keynum == K_UPARROW || keynum == K_DOWNARROW);
 }
 
 int Draw_KeynumGlyphWidth (int keynum, int h)
 {
-	char	label[8];
+	char	label[16];
 	qpic_t	*pic;
+	float	fs;
+	int	w;
 
 	if (keynum <= 0 || h <= 0)
 		return 0;
@@ -1114,8 +1147,27 @@ int Draw_KeynumGlyphWidth (int keynum, int h)
 	if (Glyph_IsMouseKeynum (keynum))
 		return h;
 
-	Glyph_Label (keynum, label, sizeof (label));
-	return (int)(Draw_TTFWidth (label, Glyph_CapFont (h)) + 0.5f) + h / 2;
+	if (Glyph_IsArrowKeynum (keynum))
+		return h;			/* square: a triangle needs no label */
+
+	Glyph_CapMetrics (keynum, h, label, sizeof (label), &fs, &w);
+	return w;
+}
+
+/* the key body itself: chamfered rim, lit upper face, shaded lower face, seat
+ * line -- shared by every cap so arrows and words look like one family */
+static void Glyph_CapBody (int x, int y, int w, int h)
+{
+	int	water = (h * 42) / 100;	/* where the face stops being lit */
+
+	/* r263b: an actual button -- the earlier flat frame read as an empty box
+	 * and then as a grey web-form field; a two-tone face gives it depth. */
+	Draw_FillRGBA (x + 1, y, w - 2, h, 0.50f, 0.55f, 0.70f, 1.0f);
+	Draw_FillRGBA (x, y + 1, w, h - 2, 0.50f, 0.55f, 0.70f, 1.0f);
+	Draw_FillRGBA (x + 1, y + 1, w - 2, water, 0.30f, 0.34f, 0.48f, 1.0f);
+	Draw_FillRGBA (x + 1, y + 1 + water, w - 2, h - 2 - water, 0.22f, 0.25f, 0.37f, 1.0f);
+	if (h >= 8)
+		Draw_FillRGBA (x + 2, y + h - 2, w - 4, 1, 0.12f, 0.14f, 0.22f, 1.0f);
 }
 
 /* mouse buttons get a little silhouette with the pressed half lit, which reads
@@ -1126,7 +1178,7 @@ static void Draw_MouseGlyph (int x, int y, int keynum, int h)
 	int	bw = h * 10 / 16, bh = h * 14 / 16;
 	int	top = bh / 2;
 
-	Draw_FillRGBA (bx - 1, by - 1, bw + 2, bh + 2, 0.62f, 0.66f, 0.72f, 1.0f);
+	Draw_FillRGBA (bx - 1, by - 1, bw + 2, bh + 2, 0.50f, 0.55f, 0.70f, 1.0f);
 	Draw_FillRGBA (bx, by, bw, bh, 0.07f, 0.09f, 0.13f, 1.0f);
 
 	switch (keynum)
@@ -1149,10 +1201,49 @@ static void Draw_MouseGlyph (int x, int y, int keynum, int h)
 	Draw_FillRGBA (bx + bw / 2 - 1, by + 1, 1, top - 1, 0.62f, 0.66f, 0.72f, 1.0f);
 }
 
+/* a filled triangle inside the cap, one rect per row -- the TTF atlas is
+ * ASCII-only, so "\x1b" arrows are not an option and the words "Left"/"Right"
+ * are far too wide for a 34px tab slot */
+static void Draw_ArrowTriangle (int x, int y, int w, int h, int keynum)
+{
+	int	cx = x + w / 2, cy = y + h / 2;
+	int	s = (h * 27) / 100;		/* half extent inside the cap */
+	int	dy, a, b;
+
+	if (s < 2)
+		s = 2;
+
+	for (dy = -s; dy <= s; dy++)
+	{
+		if (keynum == K_LEFTARROW)
+		{
+			a = cx - s + (dy < 0 ? -dy : dy);
+			b = cx + s;
+		}
+		else if (keynum == K_RIGHTARROW)
+		{
+			a = cx - s;
+			b = cx + s - (dy < 0 ? -dy : dy);
+		}
+		else	/* up / down: half width grows away from the tip */
+		{
+			int	half = (dy + s) / 2;
+
+			a = cx - half;
+			b = cx + half;
+		}
+		if (keynum == K_UPARROW)
+			Draw_FillRGBA (a, cy + dy, b - a + 1, 1, 0.97f, 0.98f, 1.0f, 1.0f);
+		else
+			Draw_FillRGBA (a, cy - dy, b - a + 1, 1, 0.97f, 0.98f, 1.0f, 1.0f);
+	}
+}
+
 int Draw_KeynumGlyph (int x, int y, int keynum, int h)
 {
-	char	label[8];
+	char	label[16];
 	qpic_t	*pic;
+	float	fs;
 	int	w;
 
 	w = Draw_KeynumGlyphWidth (keynum, h);
@@ -1177,24 +1268,26 @@ int Draw_KeynumGlyph (int x, int y, int keynum, int h)
 		return w;
 	}
 
-	Glyph_Label (keynum, label, sizeof (label));
-
-	/* keycap: 1px light border, dark face, 2px darker bottom edge for relief */
-	Draw_FillRGBA (x, y, w, h, 0.62f, 0.66f, 0.72f, 1.0f);
-	Draw_FillRGBA (x + 1, y + 1, w - 2, h - 2, 0.09f, 0.11f, 0.16f, 1.0f);
-	if (h >= 8)
-		Draw_FillRGBA (x + 1, y + h - 3, w - 2, 2, 0.30f, 0.34f, 0.42f, 1.0f);
-
+	if (Glyph_IsArrowKeynum (keynum))
 	{
-		float	fs = Glyph_CapFont (h);
-		float	tw = Draw_TTFWidth (label, fs);
-
-		/* TTF puts the glyph top about 0.37*size above its y (r204), so the
-		 * baseline sits below the cap centre by that much */
-		Draw_TTFString (x + (int)((w - tw) * 0.5f + 0.5f),
-			y + (int)(((float)h - fs) * 0.5f + 0.37f * fs + 0.5f),
-			label, 0.93f, 0.95f, 1.0f, 1.0f, fs);
+		Glyph_CapBody (x, y, w, h);
+		Draw_ArrowTriangle (x, y, w, h, keynum);
+		return w;
 	}
+
+	Glyph_CapMetrics (keynum, h, label, sizeof (label), &fs, &w);
+	Glyph_CapBody (x, y, w, h);
+
+	/* r263b: Draw_TTFString's y is the BASELINE and its size is the cap
+	 * height, so the label is centred by putting its cap centre on h/2:
+	 * baseline = h/2 + cap/2, with cap = GLYPH_CAP_RATIO*size (measured --
+	 * the imported font draws 0.479 of its requested size).
+	 * Measured on screen at h=77 device px: label 52 tall, gap 12.7 above /
+	 * 12.3 below, i.e. centred. No extra nudge term: any fudge added here
+	 * pushes the cap down and was what kept it looking low. */
+	Draw_TTFString (x + (int)((w - Draw_TTFWidth (label, fs)) * 0.5f + 0.5f),
+		y + (int)((float)h * 0.5f + fs * (GLYPH_CAP_RATIO * 0.5f) + 0.5f),
+		label, 0.97f, 0.98f, 1.0f, 1.0f, fs);
 
 	return w;
 }
