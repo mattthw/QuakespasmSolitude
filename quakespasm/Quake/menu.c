@@ -5433,11 +5433,14 @@ void M_Matchmaking_Draw (void)
             y += pitch;
         }
 
-        hx = rx + (rw - (Draw_NavGlyphWidth (b_lt, '[', HINT_GLYPH_H) + Draw_NavGlyphWidth (b_rt, ']', HINT_GLYPH_H)) - (int)(Draw_TTFWidth ("Remove", 14.0f) + Draw_TTFWidth ("Add", 14.0f)) - 4*CHARZ) / 2;
+        hx = rx + (rw - (Draw_NavGlyphWidth (b_lt, '<', HINT_GLYPH_H) + Draw_NavGlyphWidth (b_rt, '>', HINT_GLYPH_H)) - (int)(Draw_TTFWidth ("Remove", 14.0f) + Draw_TTFWidth ("Add", 14.0f)) - 4*CHARZ) / 2;
         hy = y + 2;
         /* r263: [ / ] off the Vita (r81 legend), pad art on it */
-        hx += Draw_NavGlyph (hx, M_HintTop (hy, true), b_lt, '[', HINT_GLYPH_H); M_HintWord(&hx, hy, "Remove");
-        hx += Draw_NavGlyph (hx, M_HintTop (hy, true), b_rt, ']', HINT_GLYPH_H); M_HintWord(&hx, hy, "Add");
+        /* r263c (user): '<' and '>' read as a previous/next pair, which is what
+         * these do -- the caps show the shifted legend of the keys the handler
+         * takes, the way '[' and ']' used to. */
+        hx += Draw_NavGlyph (hx, M_HintTop (hy, true), b_lt, '<', HINT_GLYPH_H); M_HintWord(&hx, hy, "Remove");
+        hx += Draw_NavGlyph (hx, M_HintTop (hy, true), b_rt, '>', HINT_GLYPH_H); M_HintWord(&hx, hy, "Add");
     }
 }
 
@@ -5663,6 +5666,8 @@ void M_Matchmaking_Key (int key)
          * arrive raw here because bound keys do not execute in menus. */
         case K_LSHOULDER:
         case '[':
+        case ',':
+        case '<':	// r263c: the '<' key (raw scancode, or shifted)
             if (lobby_bots && lobby_bots->value > 0)
             {
                 Cvar_SetValue ("lobby_bots", lobby_bots->value - 1);
@@ -5672,6 +5677,8 @@ void M_Matchmaking_Key (int key)
 
         case K_RSHOULDER:
         case ']':
+        case '.':
+        case '>':	// r263c: the '>' key
             if (lobby_bots && lobby_bots->value < 7)
             {
                 Cvar_SetValue ("lobby_bots", lobby_bots->value + 1);
