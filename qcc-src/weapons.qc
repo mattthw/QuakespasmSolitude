@@ -1037,8 +1037,11 @@ void() Rocket_Explode0 =
 	// the splash (80 up to 180u). `other` is the entity the missile touched --
 	// the engine sets it for touch handlers, so this stays a void() function.
 	local entity hit;
-	hit = other;
+	local vector dir, org;
+	local float step;
 
+	hit = other;
+	dir = normalize (self.velocity);
 	self.velocity = '0 0 0';
 
 	if (pointcontents(self.origin) == CONTENT_SKY)
@@ -1047,14 +1050,36 @@ void() Rocket_Explode0 =
 		return;
 	}
 
+	// r267 (user): the blast has to start in free space. A rocket that hits the
+	// floor or a wall leaves its origin inside that surface, every CanDamage
+	// trace from there starts solid, and the shot that landed at an enemy's feet
+	// dealt no splash at all ("when my rocket hit the ground etc near an enemy
+	// they dont get damaged"). Walk the blast point back along the missile's own
+	// path -- out of whatever it just hit -- until it is in open air.
+	org = self.origin;
+	if (vlen (dir) > 0)
+	{
+		step = 4;
+		while (step <= 24)
+		{
+			org = self.origin - dir * step;
+			if (pointcontents (org) == CONTENT_EMPTY)
+				break;
+			step = step + 4;
+		}
+	}
+	if (pointcontents (org) != CONTENT_EMPTY)
+		org = self.origin + '0 0 8';
+	self.origin = org;
+
 	if (hit != world && hit != self.owner && hit.takedamage)
 		T_Damage (hit, self, self.owner, 240, MOD_ROCKET);
 
-	// splash skips the direct target so a hit body cannot take both
-	T_RadiusDamage (self, self.owner, 80, 180, hit, MOD_ROCKET);
-
-	self.origin = self.origin - 15*normalize(self.velocity);
-
+	// splash skips the direct target so a hit body cannot take both.
+	// r267 (user): stock 80/180 only reached 160u (T_RadiusDamage subtracts
+	// 0.5 * distance), so a near miss did nothing at all. 110/220 reaches 220u
+	// and still hurts out at the edge of the fireball.
+	T_RadiusDamage (self, self.owner, 110, 220, hit, MOD_ROCKET);
 
 	CreateExplosion (self.origin);
 	remove(self);
