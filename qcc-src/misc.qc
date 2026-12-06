@@ -402,8 +402,16 @@ void() coil_debris_fly =
 
 void() coil_debris_detonate =
 {
-	// did say self.owner, self.enemy should be set by Killed function
-	T_RadiusDamage (self, self.enemy, 160, 200, self, MOD_EXPLOBOX);
+	/* r268 (user: "fusion coils need bigger blast radius & damage (and
+	 * therefore blast effect)"): the canister was a 160/200 pop that only
+	 * killed inside 120 units. 200 damage over a 280 radius is lethal within
+	 * 200 units (T_RadiusDamage subtracts 0.5*distance) and still bites at the
+	 * edge, so a coil is worth shooting next to someone again.
+	 * The blast point is lifted out of the surface it landed on first: a
+	 * detonation traced from a point inside the floor face starts solid and
+	 * CanDamage then throws the whole splash away (the r267 rocket trap). */
+	self.origin = self.origin + '0 0 8';
+	T_RadiusDamage (self, self.enemy, 200, 280, self, MOD_EXPLOBOX);
 	// r219 (user: "I like fire bc its a yellow coil not blue"): keep the fire
 	// look, but TE_explosion also asked the client for the stock 1024-particle
 	// fireball (5 s lifetime) + a 350-radius dlight on top of the sprite. Call
@@ -414,6 +422,12 @@ void() coil_debris_detonate =
 	 * this to CreatePlasmaExplosion. Reverted to the fire explosion -- this
 	 * is the r219 decision too ("I like fire bc its a yellow coil"). */
 	CreateExplosion (self.origin + '0 0 32');
+	/* r268: the fireball has to match the bigger blast. Two more sprites
+	 * offset around the core read as one wide burst at no real cost (still
+	 * three s_explod sprites, no 1024-particle TE_EXPLOSION -- the r219 rule
+	 * that keeps chain reactions readable and cheap on the Vita). */
+	CreateExplosion (self.origin + '26 0 46');
+	CreateExplosion (self.origin + '-22 20 18');
 
 	/* r258: this entity is the flying corpse, not the prop -- the husk
 	 * handles the respawn, so the debris simply goes away. */

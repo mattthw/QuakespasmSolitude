@@ -1577,7 +1577,12 @@ void() PlayerDie =
 	self.deadflag = DEAD_DYING;
 	self.solid = SOLID_NOT;
 	self.flags = self.flags - (self.flags & FL_ONGROUND);
-	self.movetype = MOVETYPE_NONE;
+	/* r268 (user: "why dont bodies fall if you die mid air?"): this was
+	 * MOVETYPE_NONE, which freezes the corpse exactly where it died -- kill a
+	 * player in the air and the body just hangs there, and the velocity kick
+	 * right below was dead code. Stock Quake tosses the corpse; SV_Physics_Toss
+	 * gives it gravity, lets it hit the floor and stops it there. */
+	self.movetype = MOVETYPE_TOSS;
 
 	if (self.velocity_z < 10)
 		self.velocity_z = self.velocity_z + random()*300;
