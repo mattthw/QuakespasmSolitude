@@ -997,6 +997,262 @@ void Draw_ButtonScaled(int x, int y, qpic_t *pic, float scale) {
     Draw_StretchPic(x, y - 4, pic, 16*scale, 16*scale);
 }
 
+/* ===================== r263: input glyphs =====================
+ * BACKLOG.md section 5, phase 1. A hint asks "which key is bound to this
+ * action?" and this draws that key: a runtime-drawn keycap, a little mouse
+ * for mouse buttons, or the pad art the HUD already loads. No 104-key atlas,
+ * no new assets, and nothing to keep in sync -- the binding lives in the
+ * player's config, so rebinding changes the glyph on the next menu draw.
+ */
+static qboolean Glyph_IsPadKeynum (int keynum)
+{
+	if (keynum >= K_LTHUMB && keynum <= K_RTRIGGER)
+		return true;
+#ifdef VITA
+	/* the d-pad reports as the arrow keynums, which is what the arm art is */
+	if (keynum >= K_UPARROW && keynum <= K_RIGHTARROW)
+		return true;
+#endif
+	return false;
+}
+
+static qboolean Glyph_IsMouseKeynum (int keynum)
+{
+	return (keynum >= K_MOUSE1 && keynum <= K_MOUSE3)
+		|| (keynum >= K_MOUSE4 && keynum <= K_MOUSE5)
+		|| keynum == K_MWHEELUP || keynum == K_MWHEELDOWN;
+}
+
+static qpic_t *Glyph_PadPic (int keynum)
+{
+	switch (keynum)
+	{
+	case K_ABUTTON:		return b_abutton;
+	case K_BBUTTON:		return b_bbutton;
+	case K_XBUTTON:		return b_xbutton;
+	case K_YBUTTON:		return b_ybutton;
+	case K_LSHOULDER:	return b_lshoulder;
+	case K_RSHOULDER:	return b_rshoulder;
+	case K_LTRIGGER:	return b_lt;
+	case K_RTRIGGER:	return b_rt;
+	case K_LTHUMB:		return b_lthumb;
+	case K_RTHUMB:		return b_rthumb;
+	case K_LEFTARROW:	return b_left;
+	case K_RIGHTARROW:	return b_right;
+	case K_UPARROW:		return b_up;
+	case K_DOWNARROW:	return b_down;
+	}
+	return NULL;
+}
+
+/* up to three upper-case glyphs per cap, so every cap is about the same size
+ * as the pad art next to it ("F1", "SPC", "UP", "MWUP" would be too wide) */
+static void Glyph_Label (int keynum, char *buf, int bufsz)
+{
+	const char	*s = NULL;
+	int		i;
+
+	if (keynum > 32 && keynum < 127)
+	{
+		buf[0] = (char)toupper (keynum);
+		buf[1] = 0;
+		return;
+	}
+
+	switch (keynum)
+	{
+	case K_SPACE:		s = "SPC";	break;
+	case K_ENTER:		s = "ENT";	break;
+	case K_KP_ENTER:	s = "ENT";	break;
+	case K_ESCAPE:		s = "ESC";	break;
+	case K_TAB:		s = "TAB";	break;
+	case K_BACKSPACE:	s = "DEL";	break;
+	case K_UPARROW:		s = "UP";	break;
+	case K_DOWNARROW:	s = "DN";	break;
+	case K_LEFTARROW:	s = "LT";	break;
+	case K_RIGHTARROW:	s = "RT";	break;
+	case K_SHIFT:		s = "SHF";	break;
+	case K_CTRL:		s = "CTL";	break;
+	case K_ALT:		s = "ALT";	break;
+	case K_INS:		s = "INS";	break;
+	case K_DEL:		s = "DEL";	break;
+	case K_PGUP:		s = "PGU";	break;
+	case K_PGDN:		s = "PGD";	break;
+	case K_HOME:		s = "HOM";	break;
+	case K_END:		s = "END";	break;
+	}
+
+	if (!s)
+		s = Key_KeynumToString (keynum);	/* "F1".."F12", "MWHEELUP"... */
+
+	for (i = 0; i < bufsz - 1 && s[i] && i < 3; i++)
+		buf[i] = (char)toupper (s[i]);
+	buf[i] = 0;
+}
+
+static float Glyph_CapFont (int h)
+{
+	return h * 0.66f;
+}
+
+int Draw_KeynumGlyphWidth (int keynum, int h)
+{
+	char	label[8];
+	qpic_t	*pic;
+
+	if (keynum <= 0 || h <= 0)
+		return 0;
+
+	if (Glyph_IsPadKeynum (keynum))
+	{
+		pic = Glyph_PadPic (keynum);
+		if (pic && pic->height > 0)
+			return (int)((float)h * pic->width / pic->height + 0.5f);
+		return 0;
+	}
+
+	if (Glyph_IsMouseKeynum (keynum))
+		return h;
+
+	Glyph_Label (keynum, label, sizeof (label));
+	return (int)(Draw_TTFWidth (label, Glyph_CapFont (h)) + 0.5f) + h / 2;
+}
+
+/* mouse buttons get a little silhouette with the pressed half lit, which reads
+ * as "click" at 16px far better than the word "MOUSE1" */
+static void Draw_MouseGlyph (int x, int y, int keynum, int h)
+{
+	int	bx = x + h * 3 / 16, by = y + h / 16;
+	int	bw = h * 10 / 16, bh = h * 14 / 16;
+	int	top = bh / 2;
+
+	Draw_FillRGBA (bx - 1, by - 1, bw + 2, bh + 2, 0.62f, 0.66f, 0.72f, 1.0f);
+	Draw_FillRGBA (bx, by, bw, bh, 0.07f, 0.09f, 0.13f, 1.0f);
+
+	switch (keynum)
+	{
+	case K_MOUSE1:	/* left button */
+		Draw_FillRGBA (bx + 1, by + 1, bw / 2 - 1, top - 1, 0.93f, 0.95f, 1.0f, 1.0f);
+		break;
+	case K_MOUSE2:	/* right button */
+		Draw_FillRGBA (bx + bw / 2, by + 1, bw / 2 - 1, top - 1, 0.93f, 0.95f, 1.0f, 1.0f);
+		break;
+	case K_MOUSE3:	/* middle button */
+		Draw_FillRGBA (bx + bw / 3, by + 1, bw / 3, top - 1, 0.93f, 0.95f, 1.0f, 1.0f);
+		break;
+	case K_MWHEELUP:
+	case K_MWHEELDOWN:
+		Draw_FillRGBA (bx + bw / 3, by + 1, bw / 3, top - 1, 0.85f, 0.72f, 0.32f, 1.0f);
+		break;
+	}
+
+	Draw_FillRGBA (bx + bw / 2 - 1, by + 1, 1, top - 1, 0.62f, 0.66f, 0.72f, 1.0f);
+}
+
+int Draw_KeynumGlyph (int x, int y, int keynum, int h)
+{
+	char	label[8];
+	qpic_t	*pic;
+	int	w;
+
+	w = Draw_KeynumGlyphWidth (keynum, h);
+	if (w <= 0)
+		return 0;
+
+	if (Glyph_IsPadKeynum (keynum))
+	{
+		pic = Glyph_PadPic (keynum);
+		if (pic)
+		{
+			glColor4f (0.6f, 0.6f, 0.6f, 1.0f);	/* r79b/r108 hint fade: rgb only, alpha stays 1 */
+			Draw_StretchPic (x, y, pic, w, h);
+			glColor4f (1, 1, 1, 1);
+		}
+		return w;
+	}
+
+	if (Glyph_IsMouseKeynum (keynum))
+	{
+		Draw_MouseGlyph (x, y, keynum, h);
+		return w;
+	}
+
+	Glyph_Label (keynum, label, sizeof (label));
+
+	/* keycap: 1px light border, dark face, 2px darker bottom edge for relief */
+	Draw_FillRGBA (x, y, w, h, 0.62f, 0.66f, 0.72f, 1.0f);
+	Draw_FillRGBA (x + 1, y + 1, w - 2, h - 2, 0.09f, 0.11f, 0.16f, 1.0f);
+	if (h >= 8)
+		Draw_FillRGBA (x + 1, y + h - 3, w - 2, 2, 0.30f, 0.34f, 0.42f, 1.0f);
+
+	{
+		float	fs = Glyph_CapFont (h);
+		float	tw = Draw_TTFWidth (label, fs);
+
+		/* TTF puts the glyph top about 0.37*size above its y (r204), so the
+		 * baseline sits below the cap centre by that much */
+		Draw_TTFString (x + (int)((w - tw) * 0.5f + 0.5f),
+			y + (int)(((float)h - fs) * 0.5f + 0.37f * fs + 0.5f),
+			label, 0.93f, 0.95f, 1.0f, 1.0f, fs);
+	}
+
+	return w;
+}
+
+/* an action: resolve the player's bind, draw whatever key it landed on */
+int Draw_InputGlyphWidth (const char *cmd, int h)
+{
+	return Draw_KeynumGlyphWidth (Key_FindBindingForCommand (cmd), h);
+}
+
+int Draw_InputGlyph (int x, int y, const char *cmd, int h)
+{
+	return Draw_KeynumGlyph (x, y, Key_FindBindingForCommand (cmd), h);
+}
+
+/* a menu verb ("Back", "Select") is not a bind -- the menu handler owns it --
+ * so the caller names the pad art and the key a desktop keyboard uses. */
+int Draw_NavGlyphWidth (qpic_t *vita, int mackey, int h)
+{
+#ifdef VITA
+	if (vita && vita->height > 0)
+		return (int)((float)h * vita->width / vita->height + 0.5f);
+#endif
+	if (mackey)
+		return Draw_KeynumGlyphWidth (mackey, h);
+	if (vita && vita->height > 0)
+		return (int)((float)h * vita->width / vita->height + 0.5f);
+	return 0;
+}
+
+int Draw_NavGlyph (int x, int y, qpic_t *vita, int mackey, int h)
+{
+	int	w = Draw_NavGlyphWidth (vita, mackey, h);
+
+	if (w <= 0)
+		return 0;
+
+#ifdef VITA
+	if (vita)
+	{
+		glColor4f (0.6f, 0.6f, 0.6f, 1.0f);
+		Draw_StretchPic (x, y, vita, w, h);
+		glColor4f (1, 1, 1, 1);
+		return w;
+	}
+#endif
+	if (mackey)
+	{
+		Draw_KeynumGlyph (x, y, mackey, h);
+		return w;
+	}
+	glColor4f (0.6f, 0.6f, 0.6f, 1.0f);
+	Draw_StretchPic (x, y, vita, w, h);
+	glColor4f (1, 1, 1, 1);
+	return w;
+}
+
+
 /*
 =============
 Draw_StretchPic

@@ -941,6 +941,104 @@ const char *Key_KeynumToString (int keynum)
 
 /*
 ===================
+Key_GetBinding
+
+r263: the bind string for a keynum in the player's active bindmaps, or NULL.
+The input glyph layer asks this "what is this key set to"; it is also the
+accessor the old code lacked (only M_FindKeysForCommand walked keybindings).
+===================
+*/
+const char *Key_GetBinding (int keynum)
+{
+	int	i;
+
+	if (keynum <= 0 || keynum >= MAX_KEYS)
+		return NULL;
+
+	for (i = 0; i < 2; i++)
+	{
+		const char	*kb = keybindings[key_bindmap[i]][keynum];
+
+		if (kb && *kb)
+			return kb;
+	}
+
+	return NULL;
+}
+
+
+/*
+r263: the action table (BACKLOG.md section 5). label is what the player
+reads; cmd is the string a bind actually holds. Adding an action here makes it
+available to every hint and to the Controls page without touching either.
+*/
+const in_action_t	in_actions[] =
+{
+	{ "Fire",		"+attack" },
+	{ "Zoom",		"impulse 11" },
+	{ "Jump",		"+jump" },
+	{ "Cycle weapon",	"impulse 10" },
+	{ "Prev weapon",	"impulse 15" },
+	{ "Reload",		"impulse 13" },
+	{ "Grenade",		"impulse 27" },
+	{ "Throw grenade",	"impulse 28" },
+	{ "Melee",		"impulse 29" },
+	{ "Scores",		"+showscores" },
+	{ "Loadout primary",	"impulse 16" },
+	{ "Loadout secondary",	"impulse 17" },
+	{ NULL, NULL }
+};
+
+
+/*
+===================
+Key_FindBindingForCommand
+
+r263: which keynum fires this action? This is the whole action -> key step of
+the input glyph system (BACKLOG.md section 5): no action table persisted
+anywhere, just the binds the player already has. Returns 0 if unbound.
+
+Exact matches win; a leading command inside a compound bind ("+attack; +mlook")
+is accepted after that, which is what a hand-edited config tends to look like.
+===================
+*/
+int Key_FindBindingForCommand (const char *cmd)
+{
+	int	b, k, len;
+
+	if (!cmd || !*cmd)
+		return 0;
+
+	len = (int)strlen (cmd);
+
+	for (b = 0; b < 2; b++)
+	{
+		for (k = 1; k < MAX_KEYS; k++)
+		{
+			const char	*kb = keybindings[key_bindmap[b]][k];
+
+			if (kb && !strcmp (kb, cmd))
+				return k;
+		}
+	}
+
+	for (b = 0; b < 2; b++)
+	{
+		for (k = 1; k < MAX_KEYS; k++)
+		{
+			const char	*kb = keybindings[key_bindmap[b]][k];
+
+			if (kb && !strncmp (kb, cmd, len) && (kb[len] == ';' || kb[len] == ' '))
+				return k;
+		}
+	}
+
+	return 0;
+}
+
+
+/*
+===================
 Key_SetBinding
 ===================
 */

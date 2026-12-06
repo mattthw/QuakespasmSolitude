@@ -79,6 +79,14 @@ void Draw_CenterWindow(float width, float height, char *str, float alpha);
 void Draw_DebugChar (char num);
 void Draw_Button(int x, int y, qpic_t *pic);
 void Draw_ButtonScaled(int x, int y, qpic_t *pic, float scale);
+/* r263: input glyphs (BACKLOG.md section 5) -- a keycap, a mouse, or the pad
+ * art, drawn for whatever the action is actually bound to right now. */
+int Draw_KeynumGlyph (int x, int y, int keynum, int h);
+int Draw_KeynumGlyphWidth (int keynum, int h);
+int Draw_InputGlyph (int x, int y, const char *cmd, int h);		/* action -> bound key */
+int Draw_InputGlyphWidth (const char *cmd, int h);
+int Draw_NavGlyph (int x, int y, qpic_t *vita, int mackey, int h);	/* menu verb */
+int Draw_NavGlyphWidth (qpic_t *vita, int mackey, int h);
 void Draw_MenuBg();
 void Draw_StretchPic (int x, int y, qpic_t *pic, int x_value, int y_value);
 struct PicAttr getHudPicAttr(float xpercent, float ypercent, qpic_t *pic);

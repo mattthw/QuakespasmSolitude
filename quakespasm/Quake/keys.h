@@ -195,6 +195,21 @@ int Key_NativeToQC(int code);
 int Key_QCToNative(int code);	//warning: will return negative values for unknown qc keys.
 void Key_WriteBindings (FILE *f);
 
+/* r263 input glyph system (BACKLOG.md section 5, phase 1).
+ * An action IS its command string: `bind "<key>" "+attack"` is the whole
+ * persistence layer we need, so the player's own config is the source of
+ * truth and a rebind updates every hint on the next menu draw. */
+typedef struct
+{
+	const char	*label;		/* what the player reads, e.g. "Fire" */
+	const char	*cmd;		/* the bind command, e.g. "+attack" */
+} in_action_t;
+
+extern const in_action_t	in_actions[];	/* NULL/NULL terminated */
+
+const char *Key_GetBinding (int keynum);		/* active bindmaps, NULL if none */
+int Key_FindBindingForCommand (const char *cmd);	/* keynum bound to cmd, 0 if none */
+
 void Key_EndChat (void);
 const char *Key_GetChatBuffer (void);
 int Key_GetChatMsgLen (void);

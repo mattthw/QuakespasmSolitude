@@ -61,8 +61,7 @@ static void M_Options_OpenTab (void);		// r101: first-open heuristic
 static qboolean UNI_EditorVisible (void);	// r101
 static qboolean UNI_TabVisible (int tab);	// r101
 static void M_Draw_Scrollbar (struct MenuCoords *coords, int rowh, int total, size_t first, int shown);
-static int M_HintIconW (qpic_t *icon);	// perf B7: reuse matchmaking hint icons in the tab strip
-static void M_HintIcon (int *x, int y, qpic_t *icon);
+static int M_HintTop (int y, qboolean keycap);	// r263: glyph vertical alignment (defined with the hint layer)
 cvar_t	perf_preset = {"perf_preset", "2", CVAR_ARCHIVE};	// perf B7 - 1/2/3 = last preset applied, 0 = custom; ships Balanced
 cvar_t	perf_custom_backup = {"perf_custom_backup", "", CVAR_ARCHIVE};	// perf B9b: the 12 preset-controlled knob values x100, space separated -- "Custom remembers your mix"
 
@@ -440,11 +439,12 @@ void M_Main_Draw (void)
     Draw_FillRGBA(main_x_offset_pixels, PixHeight(1)-MVS, main_pixel_width, MVS, 23/255.0f, 29/255.0f, 60/255.0f, 0.9f); //P2a #171d3c solid-ish footer
     /* hint lives on the footer band, right-aligned WITHIN the main menu
      * panel's bounds + padding (user): measure icon+text, subtract from the
-     * panel's right edge. M_HintIcon keeps the art native-aspect. */
-    {  int hintw = 16 + 2 + (int)Draw_TTFWidth ("Select", 16.0f); // r112: funnel draws main at 16
+     * panel's right edge. r263: the glyph asks the draw layer what Select is
+     * on this platform (pad art on the Vita, ENT keycap on the Mac). */
+    {  int hintw = Draw_NavGlyphWidth (b_abutton, K_ENTER, 16) + 2 + (int)Draw_TTFWidth ("Select", 16.0f); // r112: funnel draws main at 16
     int hintx = main_x_offset_pixels + main_pixel_width - 8 - hintw;
     int tx = hintx;
-    M_HintIcon (&tx, PixHeight(1)-MVS+TEXT_YMARGIN, b_abutton);
+    tx += Draw_NavGlyph (tx, M_HintTop (PixHeight(1)-MVS+TEXT_YMARGIN, true), b_abutton, K_ENTER, 16);
     tx += 2;
     M_PrintWhite(tx, PixHeight(1)-MVS+TEXT_YMARGIN, "Select"); //tip
     }
@@ -1768,7 +1768,6 @@ void M_Keys_Draw (void)
 	size_t		i;
 	int x, y;
 	int		keys[3];
-	const char	*name;
 	size_t keys_shown;
     int vertical_spacing = MVS*0.6;
     float alpha = 0.8;
@@ -1815,19 +1814,24 @@ void M_Keys_Draw (void)
 		}
 		else
 		{
-			name = Key_KeynumToString (keys[0]);
-            M_PrintWhite (mc.grid[1][0].xp, y, name);
-			x = strlen(name) * 8;
+			/* r263: draw the keys themselves, not their names -- on the Mac
+			 * "Attack" shows the mouse's left button because that is what it
+			 * is bound to, and a rebind shows up on the next draw. Row pitch
+			 * here is only ~13px, so the caps match it. */
+			const int	gh = vertical_spacing > 15 ? 15 : vertical_spacing;
+
+			x = mc.grid[1][0].xp;
+			x += Draw_KeynumGlyph (x, y, keys[0], gh);
 			if (keys[1] != -1)
 			{
-				name = Key_KeynumToString (keys[1]);
-                M_PrintWhite (mc.grid[1][0].xp + x + 8, y, "or");
-                M_PrintWhite (mc.grid[1][0].xp + x + 32, y, name);
-				x = x + 32 + strlen(name) * 8;
+                M_PrintWhite (x + CHARZ, y, "or");
+				x += CHARZ + (int) Draw_TTFWidth ("or", 14.0f) + CHARZ;
+				x += Draw_KeynumGlyph (x, y, keys[1], gh);
 				if (keys[2] != -1)
 				{
-                    M_PrintWhite (mc.grid[1][0].xp + x + 8, y, "or");
-                    M_PrintWhite (mc.grid[1][0].xp + x + 32, y, Key_KeynumToString (keys[2]));
+                    M_PrintWhite (x + CHARZ, y, "or");
+					x += CHARZ + (int) Draw_TTFWidth ("or", 14.0f) + CHARZ;
+                    Draw_KeynumGlyph (x, y, keys[2], gh);
 				}
 			}
 		}
@@ -2119,9 +2123,9 @@ void M_Quit_Draw (void)
     struct MenuCoords coords = Draw_WindowGrid("Quit", 2, MVS_P, 2, 0.2, 1.0, -1, false);
     M_PrintWhite (coords.grid[0][0].xp, coords.grid[0][0].yp, "Ready to retire, Chief?");
     M_PrintWhite (coords.grid[0][1].xp, coords.grid[0][1].yp, "Yes");
-    Draw_Button(coords.grid[0][1].xp + 4*CHARZ, coords.grid[0][1].yp, b_abutton);
+    Draw_NavGlyph (coords.grid[0][1].xp + 4*CHARZ, M_HintTop (coords.grid[0][1].yp, true), b_abutton, K_ENTER, 16); // r263
     M_PrintWhite (coords.grid[1][1].xp, coords.grid[1][1].yp, "No");
-    Draw_Button(coords.grid[1][1].xp + 3*CHARZ, coords.grid[1][1].yp, b_bbutton);
+    Draw_NavGlyph (coords.grid[1][1].xp + 3*CHARZ, M_HintTop (coords.grid[1][1].yp, true), b_bbutton, K_ESCAPE, 16); // r263
 }
 
 //=============================================================================
@@ -2894,6 +2898,10 @@ void M_Matchmaking_Gamerules_Key (int key) {
     switch (key)
     {
         case K_YBUTTON: // triangle
+#ifndef VITA
+        case 'm':	// r263: Mac alias for triangle (Defaults), like 'g' for square
+        case 'M':
+#endif
             resetGameRules();
             break;
 #ifdef VITA
@@ -3227,6 +3235,10 @@ void M_Performance_Key (int key)
 	switch (key)
 	{
 	case K_YBUTTON: // triangle -- restore defaults (confirm modal, like the rules page "Defaults")
+#ifndef VITA
+	case 'm':	// r263: Mac alias for triangle (Defaults)
+	case 'M':
+#endif
 		S_LocalSound ("misc/menu2.wav");
 		UNI_ActionDefaults (0);
 		break;	//stay on the page: sliders read the cvars live, no refresh needed
@@ -3969,12 +3981,15 @@ void M_Options_Draw (void)
 				slot++;
 			}
 		}
-		{	// same art + size as the matchmaking hints (M_HintIcon: native
-			// aspect at 16px tall, 0.6 fade reads as "disabled tab" per user)
-			int		lx = coords.x0 + (slotw - M_HintIconW (b_lt)) / 2;
-			int		rx = coords.x0 + coords.panelw - slotw + (slotw - M_HintIconW (b_rt)) / 2;
-			M_HintIcon (&lx, bandy + ih - 15, b_lt);
-			M_HintIcon (&rx, bandy + ih - 15, b_rt);
+		{	// native aspect at 16px tall; the 0.6 fade (r79b) reads as
+			// "disabled tab" per user. r263: off the Vita these are the
+			// [ / ] keycaps the tab handlers actually accept.
+			int		lw = Draw_NavGlyphWidth (b_lt, '[', 16);
+			int		rw = Draw_NavGlyphWidth (b_rt, ']', 16);
+			int		lx = coords.x0 + (slotw - lw) / 2;
+			int		rx = coords.x0 + coords.panelw - slotw + (slotw - rw) / 2;
+			Draw_NavGlyph (lx, bandy + ih - 15 - 4, b_lt, '[', 16);
+			Draw_NavGlyph (rx, bandy + ih - 15 - 4, b_rt, ']', 16);
 		}
 		{
 			//r101: labels ride the packed slot positions too
@@ -4053,6 +4068,10 @@ void M_Options_Key (int k)
 	switch (k)
 	{
 	case K_YBUTTON: // triangle -- restore defaults (confirm modal, like the rules page "Defaults")
+#ifndef VITA
+	case 'm':	// r263: Mac alias for triangle (Defaults)
+	case 'M':
+#endif
 		S_LocalSound ("misc/menu2.wav");
 		UNI_ActionDefaults (0);
 		return;	//stay on the page; X/O inside the modal, no persistence here
@@ -4631,10 +4650,13 @@ void M_Matchmaking_Map_Draw (void) {
                 Draw_FillRGBA (ix0 + i * segw, bandy + 2, segw, ih - 2,
                     0.055f, 0.075f, 0.135f, 1.0f);
         {
-            int	lx = coords.x0 + (slotw - M_HintIconW (b_lt)) / 2;
-            int	rx = coords.x0 + coords.panelw - slotw + (slotw - M_HintIconW (b_rt)) / 2;
-            M_HintIcon (&lx, bandy + ih - 15, b_lt);
-            M_HintIcon (&rx, bandy + ih - 15, b_rt);
+            /* r263: [ / ] keycaps off the Vita, pad art on it */
+            int	lw = Draw_NavGlyphWidth (b_lt, '[', 16);
+            int	rw = Draw_NavGlyphWidth (b_rt, ']', 16);
+            int	lx = coords.x0 + (slotw - lw) / 2;
+            int	rx = coords.x0 + coords.panelw - slotw + (slotw - rw) / 2;
+            Draw_NavGlyph (lx, bandy + ih - 15 - 4, b_lt, '[', 16);
+            Draw_NavGlyph (rx, bandy + ih - 15 - 4, b_rt, ']', 16);
         }
         for (i = 0; i < NUM_EPISODES; i++)
         {
@@ -4987,32 +5009,9 @@ void M_Matchmaking_f (void)
 /* P2a: footer-hint layout helpers — icon first, then its word. The old
  * single padded string only aligned while M_PrintWhite drew 8px monospace
  * conchars; it is proportional Archivo TTF now, so the words drifted off
- * their icons (user 2026-11-12). Draw_Button stretches each glyph to 16
- * canvas px; CHARZ (8) is the gap between elements. */
-static int M_HintIconW (qpic_t *icon)
-{
-    /* r80 (user: "L/R images squished horizontally"): backl1/backr1 trigger
-     * art is 32x16 but Draw_Button forced a 16x16 box. Keep height 16 and
-     * scale the width from the source aspect. */
-    if (icon && icon->height && icon->width != icon->height)
-        return (int)(16.0 * icon->width / icon->height + 0.5);
-    return 16;
-}
-
-static void M_HintIcon (int *x, int y, qpic_t *icon)
-{
-    int w = M_HintIconW (icon);
-    /* r79b: buttons fade to 0.6 (user: "kind of bright"). The premul 2D
-     * canvas ignores bare alpha, so rgb is darkened along with it.
-     * r108: alpha must stay 1.0 — Mac's GL_ONE,ONE_MINUS_SRC_ALPHA canvas
-     * multiplies it too and the double-halved texels vanished entirely
-     * (main-menu Select icon "disappeared"); rgb 0.6 alone is the dim. */
-    glColor4f (0.6f, 0.6f, 0.6f, 1.0f);
-    Draw_StretchPic (*x, y - 4, icon, w, 16);
-    glColor4f (1, 1, 1, 1);
-    *x += w;
-}
-
+ * their icons (user 2026-11-12). CHARZ (8) is the gap between elements.
+ * r263: the icon helpers (M_HintIcon/M_HintIconW) became the glyph layer in
+ * gl_draw.c; it keeps their r80 aspect scaling and r79b/r108 0.6 fade. */
 static void M_HintWord (int *x, int y, const char *word)
 {
     *x += CHARZ;
@@ -5020,74 +5019,124 @@ static void M_HintWord (int *x, int y, const char *word)
     *x += (int) Draw_TTFWidth (word, 14.0f) + CHARZ;
 }
 
+/* r263: a hint is either an ACTION (cmd -- resolved through the player's own
+ * binds, so Fire draws whatever the mouse or the arm has on it) or a menu verb
+ * that the menu handler owns outright (Back/Select/Change...). Verbs keep
+ * their Vita art and name the key a desktop keyboard actually accepts, so the
+ * Mac hint row stops advertising buttons it does not have (BACKLOG.md s5). */
+typedef struct
+{
+    const char *cmd;    /* action command, e.g. "+attack"; wins if set */
+    qpic_t     *vita;   /* pad art for a menu verb */
+    int         mackey; /* the key the same verb accepts off the Vita */
+    const char *word;   /* label after the glyph, NULL for none */
+} hint_item_t;
+
+static void M_HintItemInit (hint_item_t *it, const char *cmd, qpic_t *vita, int mackey, const char *word)
+{
+    it->cmd = cmd; it->vita = vita; it->mackey = mackey; it->word = word;
+}
+
+static int M_HintItemW (const hint_item_t *it)
+{
+    if (it->cmd)
+        return Draw_InputGlyphWidth (it->cmd, 16);
+    return Draw_NavGlyphWidth (it->vita, it->mackey, 16);
+}
+
+/* r263: keycaps and the mouse silhouette are drawn for the 14px TTF line the
+ * words sit on; the pad art keeps its historical 4px lift so the Vita stays
+ * pixel-identical to r262. */
+static int M_HintTop (int y, qboolean keycap)
+{
+#ifdef VITA
+    (void) keycap;
+    return y - 4;
+#else
+    return keycap ? y - 1 : y - 4;
+#endif
+}
+
+static void M_HintItem (int *x, int y, const hint_item_t *it)
+{
+    int top = M_HintTop (y, (it->cmd || it->mackey) ? true : false);
+
+    if (it->cmd)
+        *x += Draw_InputGlyph (*x, top, it->cmd, 16);
+    else
+        *x += Draw_NavGlyph (*x, top, it->vita, it->mackey, 16);
+}
+
 static void M_Draw_HintY (int type, struct MenuCoords mc, int y) {
     // footer text hint -- each group is icon(s)+word. r76: measure the
     // whole group first, then draw it centered in the window; it used to
     // start pinned at the left cell padding (user 2026-11-12).
-    qpic_t *icons[14];
-    const char *words[14];
+    // r263: icons are glyphs now -- action-driven where the hint names an
+    // action, keycap-for-the-Mac-key otherwise (see hint_item_t).
+    hint_item_t items[16];
     int n = 0, i, total = 0, x;
     int lx = mc.grid[0][mc.rows].x;
     int rx = mc.grid[mc.cols - 1][mc.rows].x + mc.colw;
 
-    #define HINTI(ic) do { icons[n] = (ic); words[n] = NULL; n++; } while (0)
-    #define HINTW(wd) do { icons[n] = NULL; words[n] = (wd); n++; } while (0)
+    #define HINTA(c)        do { M_HintItemInit (&items[n], (c), NULL, 0, NULL); n++; } while (0)
+    #define HINTI(ic, k)    do { M_HintItemInit (&items[n], NULL, (ic), (k), NULL); n++; } while (0)
+    #define HINTW(wd)       do { M_HintItemInit (&items[n], NULL, NULL, 0, (wd)); n++; } while (0)
 
     if (type == SCROLL) {
-        HINTI(b_bbutton); HINTW("Back");
-        HINTI(b_left); HINTI(b_right); HINTW("Change");
+        HINTI(b_bbutton, K_ESCAPE); HINTW("Back");
+        HINTI(b_left, K_LEFTARROW); HINTI(b_right, K_RIGHTARROW); HINTW("Change");
     } else if (type == SELECT) {
-        HINTI(b_bbutton); HINTW("Back");
-        HINTI(b_abutton); HINTW("Select");
+        HINTI(b_bbutton, K_ESCAPE); HINTW("Back");
+        HINTI(b_abutton, K_ENTER); HINTW("Select");
     } else if (type == SCROLL_RULES) {
-        HINTI(b_bbutton); HINTW("Back");
-        HINTI(b_left); HINTI(b_right); HINTW("Change");
-        HINTI(b_up); HINTI(b_down); HINTW("Scroll");
-        HINTI(b_xbutton); HINTW("Defaults"); // triangle
+        HINTI(b_bbutton, K_ESCAPE); HINTW("Back");
+        HINTI(b_left, K_LEFTARROW); HINTI(b_right, K_RIGHTARROW); HINTW("Change");
+        HINTI(b_up, K_UPARROW); HINTI(b_down, K_DOWNARROW); HINTW("Scroll");
+        HINTI(b_xbutton, 'm'); HINTW("Defaults"); // triangle
     } else if (type == SELECT_RULES) {
-        HINTI(b_bbutton); HINTW("Back"); // o
-        HINTI(b_abutton); HINTW("Select"); // x
-        HINTI(b_up); HINTI(b_down); HINTW("Scroll");
-        HINTI(b_xbutton); HINTW("Defaults"); // triangle
+        HINTI(b_bbutton, K_ESCAPE); HINTW("Back"); // o
+        HINTI(b_abutton, K_ENTER); HINTW("Select"); // x
+        HINTI(b_up, K_UPARROW); HINTI(b_down, K_DOWNARROW); HINTW("Scroll");
+        HINTI(b_xbutton, 'm'); HINTW("Defaults"); // triangle
     } else if (type == INPUT) {
-        HINTI(b_bbutton); HINTW("Back");
-        HINTI(b_xbutton); HINTW("Edit");
-        HINTI(b_ybutton); HINTW("Delete");
+        HINTI(b_bbutton, K_ESCAPE); HINTW("Back");
+        HINTI(b_xbutton, K_ENTER); HINTW("Edit");
+        HINTI(b_ybutton, K_BACKSPACE); HINTW("Delete");
     } else if (type == SELECT_SCROLL) {
-        HINTI(b_bbutton); HINTW("Back");
-        HINTI(b_abutton); HINTW("Select");
-        HINTI(b_left); HINTI(b_right); HINTW("Change");
+        HINTI(b_bbutton, K_ESCAPE); HINTW("Back");
+        HINTI(b_abutton, K_ENTER); HINTW("Select");
+        HINTI(b_left, K_LEFTARROW); HINTI(b_right, K_RIGHTARROW); HINTW("Change");
     } else if (type == SELECT_SCROLL_MAPS) {
-        HINTI(b_bbutton); HINTW("Back");
-        HINTI(b_abutton); HINTW("Select");
-        HINTI(b_left); HINTI(b_right); HINTW("Change Map Pack");
+        HINTI(b_bbutton, K_ESCAPE); HINTW("Back");
+        HINTI(b_abutton, K_ENTER); HINTW("Select");
+        HINTI(b_left, K_LEFTARROW); HINTI(b_right, K_RIGHTARROW); HINTW("Change Map Pack");
     } else if (type == MATCH_MAIN) {
-        HINTI(b_bbutton); HINTW("Back");
-        HINTI(b_abutton); HINTW("Select");
-        HINTI(b_ybutton); HINTW("Game Options");   /* square (b_ybutton holds fbtnsquare art) */
-        HINTI(b_xbutton); HINTW("Maps");           /* triangle (b_xbutton holds fbtntriangle art) */
+        HINTI(b_bbutton, K_ESCAPE); HINTW("Back");
+        HINTI(b_abutton, K_ENTER); HINTW("Select");
+        HINTI(b_ybutton, 'g'); HINTW("Game Options");   /* square (b_ybutton holds fbtnsquare art) */
+        HINTI(b_xbutton, 'm'); HINTW("Maps");           /* triangle (b_xbutton holds fbtntriangle art) */
     } else if (type == MATCH_SCROLL) {
-        HINTI(b_bbutton); HINTW("Back");
-        HINTI(b_left); HINTI(b_right); HINTW("Change");
-        HINTI(b_ybutton); HINTW("Game Options");
-        HINTI(b_xbutton); HINTW("Maps");
+        HINTI(b_bbutton, K_ESCAPE); HINTW("Back");
+        HINTI(b_left, K_LEFTARROW); HINTI(b_right, K_RIGHTARROW); HINTW("Change");
+        HINTI(b_ybutton, 'g'); HINTW("Game Options");
+        HINTI(b_xbutton, 'm'); HINTW("Maps");
     } else if (type == MATCH_MAIN_TOP) {
-        HINTI(b_bbutton); HINTW("Back");
-        HINTI(b_abutton); HINTW("Select");
+        HINTI(b_bbutton, K_ESCAPE); HINTW("Back");
+        HINTI(b_abutton, K_ENTER); HINTW("Select");
     } else if (type == MATCH_SCROLL_TOP) {
-        HINTI(b_bbutton); HINTW("Back");
-        HINTI(b_left); HINTI(b_right); HINTW("Change");
+        HINTI(b_bbutton, K_ESCAPE); HINTW("Back");
+        HINTI(b_left, K_LEFTARROW); HINTI(b_right, K_RIGHTARROW); HINTW("Change");
     } else if (type == MATCH_BOTTOM) {
-        HINTI(b_ybutton); HINTW("Game Options");   /* square */
-        HINTI(b_xbutton); HINTW("Maps");           /* triangle */
+        HINTI(b_ybutton, 'g'); HINTW("Game Options");   /* square */
+        HINTI(b_xbutton, 'm'); HINTW("Maps");           /* triangle */
     } else if (type == MATCH_LOBBY_BOTTOM) {
         /* r165 (user): Find Match has its own two actions. The square opens
          * the lobby list (Browse) and the triangle the advanced connect form;
          * MATCH_BOTTOM's "Game Options"/"Maps" belong to Custom Games and were
          * simply the wrong words here. b_ybutton holds the square art,
-         * b_xbutton the triangle art (see M_HintIcon). */
-        HINTI(b_ybutton); HINTW("Browse");         /* square -> K_XBUTTON */
-        HINTI(b_xbutton); HINTW("Advanced");       /* triangle -> K_YBUTTON */
+         * b_xbutton the triangle art (see Glyph_PadPic). */
+        HINTI(b_ybutton, 'g'); HINTW("Browse");         /* square -> K_XBUTTON */
+        HINTI(b_xbutton, 'm'); HINTW("Advanced");       /* triangle -> K_YBUTTON */
     } else if (type == MATCH_BROWSE_TOP) {
         /* r167 (user): the lobby popup gained a playlist filter and a sort
          * cycle, plus a rescan that does not need a keyboard.
@@ -5098,33 +5147,33 @@ static void M_Draw_HintY (int type, struct MenuCoords mc, int y) {
          * hint, and keep the words short -- the popup panel is only 392
          * virtual px wide and this row is centred inside it. */
         extern qpic_t *b_lt, *b_rt;   /* L/R shoulder art (gl_hud.c) */
-        HINTI(b_bbutton); HINTW("Back");
-        HINTI(b_abutton); HINTW("Select");
-        HINTI(b_left); HINTI(b_right); HINTW("Filter");
-        HINTI(b_lt); HINTW("Scan");
-        HINTI(b_rt); HINTW("Sort");
+        HINTI(b_bbutton, K_ESCAPE); HINTW("Back");
+        HINTI(b_abutton, K_ENTER); HINTW("Select");
+        HINTI(b_left, K_LEFTARROW); HINTI(b_right, K_RIGHTARROW); HINTW("Filter");
+        HINTI(b_lt, '['); HINTW("Scan");   /* r263: '[' / ']' are the Mac aliases (r81 legend) */
+        HINTI(b_rt, ']'); HINTW("Sort");
     } else if (type == SELECT_DELETE) {
-        HINTI(b_bbutton); HINTW("Back");
-        HINTI(b_abutton); HINTW("Edit");
-        HINTI(b_ybutton); HINTW("Delete");
+        HINTI(b_bbutton, K_ESCAPE); HINTW("Back");
+        HINTI(b_abutton, K_ENTER); HINTW("Edit");
+        HINTI(b_ybutton, K_BACKSPACE); HINTW("Delete");   /* M_Keys_Key: K_BACKSPACE unbinds */
     } else if (type == PERF) {	// perf B7
-        HINTI(b_bbutton); HINTW("Back");
-        HINTI(b_left); HINTI(b_right); HINTW("Change");
-        HINTI(b_up); HINTI(b_down); HINTW("Scroll");
-        HINTI(b_xbutton); HINTW("Defaults"); // triangle (b_xbutton holds fbtntriangle art)
+        HINTI(b_bbutton, K_ESCAPE); HINTW("Back");
+        HINTI(b_left, K_LEFTARROW); HINTI(b_right, K_RIGHTARROW); HINTW("Change");
+        HINTI(b_up, K_UPARROW); HINTI(b_down, K_DOWNARROW); HINTW("Scroll");
+        HINTI(b_xbutton, 'm'); HINTW("Defaults"); // triangle (b_xbutton holds fbtntriangle art)
         if (m_state == m_performance || uni_tab == UNI_TAB_PERF)
         {   // r102: braces -- without them only HINTW was guarded, so the
             // word leaked onto every tab while the icon stayed perf-only
-            HINTI(b_ybutton); HINTW("Save Custom"); // square (b_ybutton holds fbnsquare art)
+            HINTI(b_ybutton, 'g'); HINTW("Save Custom"); // square (b_ybutton holds fbnsquare art)
         }
     }
 
     for (i = 0; i < n; i++)
     {
-        if (words[i])
-            total += CHARZ + (int) Draw_TTFWidth (words[i], 14.0f) + CHARZ;
+        if (items[i].word)
+            total += CHARZ + (int) Draw_TTFWidth (items[i].word, 14.0f) + CHARZ;
         else
-            total += 16;
+            total += M_HintItemW (&items[i]);
     }
 
     x = lx + ((rx - lx) - total) / 2;
@@ -5132,12 +5181,13 @@ static void M_Draw_HintY (int type, struct MenuCoords mc, int y) {
         x = mc.grid[0][mc.rows].xp + CHARZ;
     for (i = 0; i < n; i++)
     {
-        if (words[i])
-            M_HintWord (&x, y, words[i]);
+        if (items[i].word)
+            M_HintWord (&x, y, items[i].word);
         else
-            M_HintIcon (&x, y, icons[i]);
+            M_HintItem (&x, y, &items[i]);
     }
 
+    #undef HINTA
     #undef HINTI
     #undef HINTW
 }
@@ -5378,10 +5428,11 @@ void M_Matchmaking_Draw (void)
             y += pitch;
         }
 
-        hx = rx + (rw - (M_HintIconW (b_lt) + M_HintIconW (b_rt)) - (int)(Draw_TTFWidth ("Remove", 14.0f) + Draw_TTFWidth ("Add", 14.0f)) - 4*CHARZ) / 2;
+        hx = rx + (rw - (Draw_NavGlyphWidth (b_lt, '[', 16) + Draw_NavGlyphWidth (b_rt, ']', 16)) - (int)(Draw_TTFWidth ("Remove", 14.0f) + Draw_TTFWidth ("Add", 14.0f)) - 4*CHARZ) / 2;
         hy = y + 2;
-        M_HintIcon(&hx, hy, b_lt); M_HintWord(&hx, hy, "Remove");
-        M_HintIcon(&hx, hy, b_rt); M_HintWord(&hx, hy, "Add");
+        /* r263: [ / ] off the Vita (r81 legend), pad art on it */
+        hx += Draw_NavGlyph (hx, M_HintTop (hy, true), b_lt, '[', 16); M_HintWord(&hx, hy, "Remove");
+        hx += Draw_NavGlyph (hx, M_HintTop (hy, true), b_rt, ']', 16); M_HintWord(&hx, hy, "Add");
     }
 
 #ifndef VITA
