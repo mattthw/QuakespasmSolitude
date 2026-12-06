@@ -938,6 +938,16 @@ void(float damage, vector dir, INTEGER mod) TraceAttack =
 			AddMultiDamage (trace_ent, damage, mod);
 			return;
 		}
+
+		/* r264 (user: "the sniper change seems reverted... we had it use 1
+		 * impact dot with conditional blood spots"): a damageable target that
+		 * is not a character (barrel, coil, glass, breakable) still gets the
+		 * SAME single surface dot. Falling through to the generic chain below
+		 * drew the old multi-dot puff for anything above 30 health, which is
+		 * what read as the feature being gone. */
+		particle (trace_endpos + trace_plane_normal*2, '0 0 0', 11, 1);
+		AddMultiDamage (trace_ent, damage, mod);
+		return;
 	}
 
 	if (trace_ent.takedamage && trace_ent.health <= 30)
