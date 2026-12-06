@@ -818,11 +818,13 @@ static void drawNameplates (void)
 }
 
 /* r263e (user): the in-game hints ask the binds which key does the job, the
- * same way the menu hints do. The menu keycap cannot be reused here: its TTF
- * label is positioned with menu metrics and lands off the box in HUD space,
- * so the HUD draws its own chip -- same body colours, label in the conchar
- * font at an exact cell origin, which is also what the HUD already trusts for
- * scaled text. */
+ * same way the menu hints do.
+ * r265 (user, "still ugly ... its using old font and not aligned"): the HUD
+ * lives on the warped visor dome (visor_warp ships at 0.18 and HUD_Draw opens
+ * a warp window), and Draw_TTFString warps with everything else while a flat
+ * Draw_FillRGBA body does not -- which is why the chip's box and its label
+ * drifted apart. So the body goes through HUD_WarpFill and the label is real
+ * TTF, centred on the cap. */
 static int HUD_KeyCapLabel (int keynum, char *lab)
 {
     const char	*n;
@@ -846,54 +848,63 @@ static int HUD_KeyCapLabel (int keynum, char *lab)
     return len;
 }
 
-static int HUD_KeyCapScale (int h, int len)
+/* r265: one place for the chip's metrics, so the width query and the draw can
+ * never disagree. A single character gets a tall label (it is the whole cap);
+ * a word shrinks to fit. */
+static void HUD_KeyCapMetrics (int h, int keynum, char *lab, int *len, float *fs, float *tw, int *w)
 {
-    int ls = (len > 1) ? (h / 16) : ((h * 3) / 32);
+    *len = HUD_KeyCapLabel (keynum, lab);
+    *fs = 0.0f;
+    *tw = 0.0f;
+    *w = 0;
 
-    if (ls < 1)
-        ls = 1;
-    return ls;
+    if (!*len)
+        return;
+
+    *fs = (float)h * (*len > 1 ? 0.72f : 1.12f);
+    *tw = Draw_TTFWidth (lab, *fs);
+    *w = (int)(*tw + 0.5f) + h * 36 / 100;
+    if (*w < h)
+        *w = h;
 }
 
 static int HUD_KeyCapW (int h, int keynum)
 {
     char	lab[8];
-    int	len = HUD_KeyCapLabel (keynum, lab);
-    int	ls, w;
+    int	len, w;
+    float	fs, tw;
 
-    if (!len)
-        return 0;
-
-    ls = HUD_KeyCapScale (h, len);
-    w = 8 * ls * len + h / 2;
-    return (w < h) ? h : w;
+    HUD_KeyCapMetrics (h, keynum, lab, &len, &fs, &tw, &w);
+    return w;
 }
 
 static void HUD_KeyCapDraw (int x, int y, int h, int keynum)
 {
     char	lab[8];
-    int	len = HUD_KeyCapLabel (keynum, lab);
-    int	ls, w, i, water;
+    int	len, w, water;
+    float	fs, tw;
 
+    HUD_KeyCapMetrics (h, keynum, lab, &len, &fs, &tw, &w);
     if (!len)
         return;
 
-    ls = HUD_KeyCapScale (h, len);
-    w = HUD_KeyCapW (h, keynum);
     water = (h * 42) / 100;
 
-    Draw_FillRGBA (x + 1, y, w - 2, h, 0.50f, 0.55f, 0.70f, 1.0f);		/* rim */
-    Draw_FillRGBA (x, y + 1, w, h - 2, 0.50f, 0.55f, 0.70f, 1.0f);
-    Draw_FillRGBA (x + 1, y + 1, w - 2, water, 0.30f, 0.34f, 0.48f, 1.0f);	/* lit face */
-    Draw_FillRGBA (x + 1, y + 1 + water, w - 2, h - 2 - water,
-                   0.22f, 0.25f, 0.37f, 1.0f);					/* shaded */
+    HUD_WarpFill (x + 1, y, w - 2, h, 0.50f, 0.55f, 0.70f, 1.0f);		/* rim */
+    HUD_WarpFill (x, y + 1, w, h - 2, 0.50f, 0.55f, 0.70f, 1.0f);
+    HUD_WarpFill (x + 1, y + 1, w - 2, water, 0.30f, 0.34f, 0.48f, 1.0f);	/* lit face */
+    HUD_WarpFill (x + 1, y + 1 + water, w - 2, h - 2 - water,
+                  0.22f, 0.25f, 0.37f, 1.0f);					/* shaded */
     if (h >= 8)
-        Draw_FillRGBA (x + 2, y + h - 2, w - 4, 1, 0.12f, 0.14f, 0.22f, 1.0f);
+        HUD_WarpFill (x + 2, y + h - 2, w - 4, 1, 0.12f, 0.14f, 0.22f, 1.0f);
 
-    for (i = 0; i < len; i++)
-        Draw_ColorCharacterScale (x + (w - 8 * ls * len) / 2 + i * 8 * ls,
-                                  y + (h - 8 * ls) / 2, lab[i],
-                                  0.97f, 0.98f, 1.0f, 1.0f, (float) ls);
+    /* Draw_TTFString's y is the baseline and its size draws a cap of
+     * 0.479*size (menu-measured), so centre the cap on the box. The font
+     * path emits through HUD_WarpQuad, so it follows the same dome as the
+     * body above. */
+    Draw_TTFString (x + (int)(((float)w - tw) * 0.5f + 0.5f),
+                    y + (int)((float)h * 0.5f + fs * 0.2395f + 0.5f),
+                    lab, 0.97f, 0.98f, 1.0f, 1.0f, fs);
 }
 
 void drawPickupWeapon(void) {
