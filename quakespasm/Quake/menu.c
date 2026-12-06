@@ -1252,7 +1252,17 @@ int		options_cursor;
 
 void M_Menu_Options_f (void)
 {
-	uni_return_state = m_state;		// m_main or m_pause at entry
+	/* r266 (user: "exiting settings in a match takes me to main menu instead
+	 * of back to the game?"): only the two real homes are remembered. Sub-pages
+	 * (the old Controls page, perfmenu, editmenu) re-enter this function while
+	 * m_state is still their own page, and recording that as the return state
+	 * sent the next Back to the main menu. A match with no menu up counts as
+	 * the pause menu, so Back can never drop a live match to the front end. */
+	if (m_state == m_main || m_state == m_pause)
+		uni_return_state = m_state;
+	else if (m_state != m_options)
+		uni_return_state = (sv.active || (cls.state == ca_connected && !cls.demoplayback))
+			? m_pause : m_main;
 	//r101: remember tab + row across opens; first open picks the tab
 	M_Options_OpenTab ();
 
@@ -4101,7 +4111,10 @@ void M_Options_Key (int k)
 	case K_ENTER:	// Vita: enter closes, like the old standalone perf page
 #endif
 		Host_WriteConfiguration ();	// archived cvars live here now: always persist
-		if (uni_return_state == m_pause)
+		/* r266: a live match always lands back on the pause menu -- the main
+		 * menu is never a lawful exit from Options mid-game. */
+		if (uni_return_state == m_pause ||
+		    sv.active || (cls.state == ca_connected && !cls.demoplayback))
 			M_Menu_Pause_f ();
 		else
 			M_Menu_Main_f ();
