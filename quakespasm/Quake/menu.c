@@ -4901,6 +4901,18 @@ void M_Lobby_DelBot_f (void)
 		Cvar_SetValue ("lobby_bots", lobby_bots->value - 1);
 }
 
+/* r263d (user): one place to move the bot count, so the arrow keys on a
+ * keyboard and L1/R1 on the Vita do exactly the same thing. */
+static void M_Roster_Adjust (int delta)
+{
+	if (!lobby_bots)
+		return;
+	if (delta < 0 ? lobby_bots->value <= 0 : lobby_bots->value >= 7)
+		return;
+	Cvar_SetValue ("lobby_bots", lobby_bots->value + delta);
+	S_LocalSound ("misc/menuoption.wav");
+}
+
 /* r64: shuffle the bot_nameK cvars (loaded by bots.cfg) each time the lobby
  * opens. The roster preview reads them in slot order and QC's BotConnect
  * reads them by connect-order slot, so shuffling HERE makes lobby names and
@@ -5433,14 +5445,13 @@ void M_Matchmaking_Draw (void)
             y += pitch;
         }
 
-        hx = rx + (rw - (Draw_NavGlyphWidth (b_lt, '<', HINT_GLYPH_H) + Draw_NavGlyphWidth (b_rt, '>', HINT_GLYPH_H)) - (int)(Draw_TTFWidth ("Remove", 14.0f) + Draw_TTFWidth ("Add", 14.0f)) - 4*CHARZ) / 2;
+        hx = rx + (rw - (Draw_NavGlyphWidth (b_lt, K_LEFTARROW, HINT_GLYPH_H) + Draw_NavGlyphWidth (b_rt, K_RIGHTARROW, HINT_GLYPH_H)) - (int)(Draw_TTFWidth ("Remove", 14.0f) + Draw_TTFWidth ("Add", 14.0f)) - 4*CHARZ) / 2;
         hy = y + 2;
-        /* r263: [ / ] off the Vita (r81 legend), pad art on it */
-        /* r263c (user): '<' and '>' read as a previous/next pair, which is what
-         * these do -- the caps show the shifted legend of the keys the handler
-         * takes, the way '[' and ']' used to. */
-        hx += Draw_NavGlyph (hx, M_HintTop (hy, true), b_lt, '<', HINT_GLYPH_H); M_HintWord(&hx, hy, "Remove");
-        hx += Draw_NavGlyph (hx, M_HintTop (hy, true), b_rt, '>', HINT_GLYPH_H); M_HintWord(&hx, hy, "Add");
+        /* r263d (user): the roster pair is left/right, so the caps are the arrow
+         * keys -- the same two keys the handler now reads (L1/R1 on the Vita).
+         * The playlist row keeps first claim on them while it has the cursor. */
+        hx += Draw_NavGlyph (hx, M_HintTop (hy, true), b_lt, K_LEFTARROW, HINT_GLYPH_H); M_HintWord(&hx, hy, "Remove");
+        hx += Draw_NavGlyph (hx, M_HintTop (hy, true), b_rt, K_RIGHTARROW, HINT_GLYPH_H); M_HintWord(&hx, hy, "Add");
     }
 }
 
@@ -5537,17 +5548,23 @@ void M_Matchmaking_Key (int key)
             break;
 
         case K_LEFTARROW:
-            if (matchmaking_cursor != 1)
-                break;
-            S_LocalSound ("misc/menuoption.wav");
-            M_Matchmaking_Submenu_Key (-1);
+            if (matchmaking_cursor == 1)	/* the playlist row owns the arrows */
+            {
+                S_LocalSound ("misc/menuoption.wav");
+                M_Matchmaking_Submenu_Key (-1);
+            }
+            else
+                M_Roster_Adjust (-1);	/* r263d (user): arrows add/remove a bot */
             break;
 
         case K_RIGHTARROW:
-            if (matchmaking_cursor != 1)
-                break;
-            S_LocalSound ("misc/menuoption.wav");
-            M_Matchmaking_Submenu_Key (1);
+            if (matchmaking_cursor == 1)
+            {
+                S_LocalSound ("misc/menuoption.wav");
+                M_Matchmaking_Submenu_Key (1);
+            }
+            else
+                M_Roster_Adjust (1);
             break;
 
         case K_ABUTTON:
@@ -5668,22 +5685,14 @@ void M_Matchmaking_Key (int key)
         case '[':
         case ',':
         case '<':	// r263c: the '<' key (raw scancode, or shifted)
-            if (lobby_bots && lobby_bots->value > 0)
-            {
-                Cvar_SetValue ("lobby_bots", lobby_bots->value - 1);
-                S_LocalSound ("misc/menuoption.wav");
-            }
+            M_Roster_Adjust (-1);
             break;
 
         case K_RSHOULDER:
         case ']':
         case '.':
         case '>':	// r263c: the '>' key
-            if (lobby_bots && lobby_bots->value < 7)
-            {
-                Cvar_SetValue ("lobby_bots", lobby_bots->value + 1);
-                S_LocalSound ("misc/menuoption.wav");
-            }
+            M_Roster_Adjust (1);
             break;
     }
 }
