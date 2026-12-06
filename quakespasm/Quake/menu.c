@@ -3987,14 +3987,15 @@ void M_Options_Draw (void)
 			}
 		}
 		{	// native aspect at 16px tall; the 0.6 fade (r79b) reads as
-			// "disabled tab" per user. r263: off the Vita these are the
-			// [ / ] keycaps the tab handlers actually accept.
-			int		lw = Draw_NavGlyphWidth (b_lt, K_LEFTARROW, HINT_GLYPH_H);
-			int		rw = Draw_NavGlyphWidth (b_rt, K_RIGHTARROW, HINT_GLYPH_H);
+			// "disabled tab" per user. r263f (user): on this page the arrows
+			// change the row's value, so the tab caps name the keys that
+			// really cycle tabs -- [ and ] alias L1/R1 (r101).
+			int		lw = Draw_NavGlyphWidth (b_lt, '[', HINT_GLYPH_H);
+			int		rw = Draw_NavGlyphWidth (b_rt, ']', HINT_GLYPH_H);
 			int		lx = coords.x0 + (slotw - lw) / 2;
 			int		rx = coords.x0 + coords.panelw - slotw + (slotw - rw) / 2;
-			Draw_NavGlyph (lx, bandy + ih - 15 - 4, b_lt, K_LEFTARROW, HINT_GLYPH_H);
-			Draw_NavGlyph (rx, bandy + ih - 15 - 4, b_rt, K_RIGHTARROW, HINT_GLYPH_H);
+			Draw_NavGlyph (lx, bandy + ih - 15 - 4, b_lt, '[', HINT_GLYPH_H);
+			Draw_NavGlyph (rx, bandy + ih - 15 - 4, b_rt, ']', HINT_GLYPH_H);
 		}
 		{
 			//r101: labels ride the packed slot positions too

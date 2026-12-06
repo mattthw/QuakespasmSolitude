@@ -817,6 +817,85 @@ static void drawNameplates (void)
     }
 }
 
+/* r263e (user): the in-game hints ask the binds which key does the job, the
+ * same way the menu hints do. The menu keycap cannot be reused here: its TTF
+ * label is positioned with menu metrics and lands off the box in HUD space,
+ * so the HUD draws its own chip -- same body colours, label in the conchar
+ * font at an exact cell origin, which is also what the HUD already trusts for
+ * scaled text. */
+static int HUD_KeyCapLabel (int keynum, char *lab)
+{
+    const char	*n;
+    int		len;
+
+    if (keynum <= 0)
+    {
+        lab[0] = 0;
+        return 0;
+    }
+
+    n = Key_KeynumToString (keynum);
+    for (len = 0; len < 6 && n[len]; len++)
+    {
+        char c = n[len];
+        if (c >= 'a' && c <= 'z')
+            c -= 32;
+        lab[len] = c;
+    }
+    lab[len] = 0;
+    return len;
+}
+
+static int HUD_KeyCapScale (int h, int len)
+{
+    int ls = (len > 1) ? (h / 16) : ((h * 3) / 32);
+
+    if (ls < 1)
+        ls = 1;
+    return ls;
+}
+
+static int HUD_KeyCapW (int h, int keynum)
+{
+    char	lab[8];
+    int	len = HUD_KeyCapLabel (keynum, lab);
+    int	ls, w;
+
+    if (!len)
+        return 0;
+
+    ls = HUD_KeyCapScale (h, len);
+    w = 8 * ls * len + h / 2;
+    return (w < h) ? h : w;
+}
+
+static void HUD_KeyCapDraw (int x, int y, int h, int keynum)
+{
+    char	lab[8];
+    int	len = HUD_KeyCapLabel (keynum, lab);
+    int	ls, w, i, water;
+
+    if (!len)
+        return;
+
+    ls = HUD_KeyCapScale (h, len);
+    w = HUD_KeyCapW (h, keynum);
+    water = (h * 42) / 100;
+
+    Draw_FillRGBA (x + 1, y, w - 2, h, 0.50f, 0.55f, 0.70f, 1.0f);		/* rim */
+    Draw_FillRGBA (x, y + 1, w, h - 2, 0.50f, 0.55f, 0.70f, 1.0f);
+    Draw_FillRGBA (x + 1, y + 1, w - 2, water, 0.30f, 0.34f, 0.48f, 1.0f);	/* lit face */
+    Draw_FillRGBA (x + 1, y + 1 + water, w - 2, h - 2 - water,
+                   0.22f, 0.25f, 0.37f, 1.0f);					/* shaded */
+    if (h >= 8)
+        Draw_FillRGBA (x + 2, y + h - 2, w - 4, 1, 0.12f, 0.14f, 0.22f, 1.0f);
+
+    for (i = 0; i < len; i++)
+        Draw_ColorCharacterScale (x + (w - 8 * ls * len) / 2 + i * 8 * ls,
+                                  y + (h - 8 * ls) / 2, lab[i],
+                                  0.97f, 0.98f, 1.0f, 1.0f, (float) ls);
+}
+
 void drawPickupWeapon(void) {
     char *string = getPickupWeaponString((int)cl_ww.value);
     char prompt[64];
@@ -848,9 +927,11 @@ void drawPickupWeapon(void) {
     {
         int gh = (int)(14.0f*s + 0.5f);
         int gy = (int)(glheight*0.33 - 8*s - 4*s - 8.3f*s);
+        int key = Key_FindBindingForCommand ("impulse 13");
+        int gw = HUD_KeyCapW (gh, key);
 
-        Draw_InputGlyph((int)(textx - 8.0f*s) - Draw_InputGlyphWidth("impulse 13", gh),
-                        gy, "impulse 13", gh);
+        if (gw > 0)
+            HUD_KeyCapDraw ((int)(textx - 8.0f*s) - gw, gy, gh, key);
     }
 #endif
     Draw_TTFString((int)textx, glheight*0.33 - 8*s, prompt, 127/255.0, 191/255.0, 255/255.0, 0.7f, 18.4f*s);
@@ -1115,11 +1196,14 @@ void drawGrenades() {
                         171/255.0, 231/255.0, 255/255.0, 1, ms);
 #else
         /* r263e (user): same treatment as the pickup prompt -- the melee
-         * action's own key, laid out from the glyph's measured width. */
+         * action's own key, in the HUD's own chip. */
         int gh = (int)(14.0f*s + 0.5f);
-        float gw = Draw_InputGlyphWidth ("impulse 29", gh);
+        int key = Key_FindBindingForCommand ("impulse 29");
+        float gw = (float)HUD_KeyCapW (gh, key);
         float mx = edge - (gw + 8.0f*s + Draw_TTFWidth (m, ms));
-        Draw_InputGlyph ((int)mx, (int)(y1 - 13.0f*s), "impulse 29", gh);
+
+        if (gw > 0)
+            HUD_KeyCapDraw ((int)mx, (int)(y1 - 13.0f*s), gh, key);
         Draw_TTFString (mx + gw + 8.0f*s, y1, m,
                         171/255.0, 231/255.0, 255/255.0, 1, ms);
 #endif
