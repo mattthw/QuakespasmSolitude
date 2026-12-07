@@ -937,6 +937,7 @@ void R_SetupView (void)
 R_DrawEntitiesOnList
 =============
 */
+static void R_MuzzleFlashMove (entity_t *e);	/* r274 */
 void R_DrawEntitiesOnList (qboolean alphapass) //johnfitz -- added parameter
 {
 	int		i;
@@ -976,6 +977,7 @@ void R_DrawEntitiesOnList (qboolean alphapass) //johnfitz -- added parameter
 					R_DrawBrushModel (currententity);
 					break;
 				case mod_sprite:
+					R_MuzzleFlashMove (currententity);
 					R_DrawSpriteModel (currententity);
 					break;
 				case mod_ext_invalid:
@@ -1174,6 +1176,115 @@ static int R_MuzzleVertexFor (entity_t *e)
 	}
 
 	return vert;
+}
+
+/* r274: first-person muzzle flash 2.0.
+ *
+ * QuakeC still spawns the flash as a world sprite at a hand-tuned offset
+ * (weapons.qc muzzleflash2/3/4/5), which is why it slides and lags on the
+ * recoil frame. We already trust a per-gun muzzle point, so when a flash
+ * sprite appears next to the camera we move that sprite onto the barrel tip
+ * of the held gun before it is drawn. Other players' flashes are far away
+ * and keep their QuakeC offsets.
+ */
+static qboolean R_MuzzleModelPoint (entity_t *e, vec3_t out)
+{
+	aliashdr_t		*hdr;
+	aliasmesh_t		*desc;
+	trivertx_t		*verts, *tv = NULL;
+	const muzzle_entry_t	*ent;
+	float			off[3];
+	int			vert, pose, i, k;
+
+	if (!e || !e->model || e->model->type != mod_alias || !e->model->cache.data)
+		return false;
+
+	hdr = (aliashdr_t *) e->model->cache.data;
+	if (hdr->poseverttype != PV_QUAKE1 || hdr->numverts_vbo <= 0 ||
+	    !hdr->meshdesc || !hdr->vertexes)
+		return false;
+
+	ent = R_MuzzleEntry (e->model->name);
+	vert = (int) r_muzzle_vert.value;
+	if (vert < 0 && ent)
+		vert = ent->vert;
+	if (vert < 0 || vert >= hdr->numverts)
+		return false;
+
+	if (sscanf (r_muzzle_off.string, "%f %f %f", &off[0], &off[1], &off[2]) != 3)
+	{
+		if (ent)
+			VectorCopy (ent->off, off);
+		else
+			off[0] = off[1] = off[2] = 0.0f;
+	}
+
+	/* The drawn pose comes from the frame table, so the flash and the gun
+	 * agree even before the model has been drawn this frame. */
+	pose = (int) e->frame;
+	if (pose < 0 || pose >= hdr->numframes)
+		pose = 0;
+	pose = hdr->frames[pose].firstpose;
+	if (pose < 0 || pose >= hdr->nummorphposes)
+		pose = 0;
+
+	desc = (aliasmesh_t *) ((byte *) hdr + hdr->meshdesc);
+	verts = (trivertx_t *) ((byte *) hdr + hdr->vertexes);
+
+	for (i = 0; i < hdr->numverts_vbo; i++)
+		if (desc[i].vertindex == vert)
+		{
+			tv = &verts[pose * hdr->numverts_vbo + i];
+			break;
+		}
+
+	if (!tv)
+		return false;
+
+	for (k = 0; k < 3; k++)
+		out[k] = tv->v[k] * hdr->scale[k] + hdr->scale_origin[k] + off[k];
+
+	return true;
+}
+
+static void R_MuzzleFlashMove (entity_t *e)
+{
+	vec3_t	p;
+	float	m[16];
+	int	i;
+
+	if (!e || !e->model || e->model->type != mod_sprite || !e->model->name)
+		return;
+	if (!q_strcasestr (e->model->name, "muzzle"))
+		return;
+	if (!r_drawviewmodel.value || chase_active.value || hud_mapshot.value)
+		return;
+	if (!cl.viewent.model)
+		return;
+
+	/* QuakeC puts the local flash 28-55 units in front of the eye; anything
+	 * further out belongs to somebody else. */
+	for (i = 0; i < 3; i++)
+	{
+		float	d = e->origin[i] - r_refdef.vieworg[i];
+
+		if (d > 120.0f || d < -120.0f)
+			return;
+	}
+
+	if (!R_MuzzleModelPoint (&cl.viewent, p))
+		return;
+
+	/* Same transform R_DrawAliasModel gives the gun, so the flash lands
+	 * exactly where the barrel is pointing. */
+	glPushMatrix ();
+	glLoadIdentity ();
+	R_RotateForEntity (cl.viewent.origin, cl.viewent.angles, 16);
+	glGetFloatv (GL_MODELVIEW_MATRIX, m);
+	glPopMatrix ();
+
+	for (i = 0; i < 3; i++)
+		e->origin[i] = m[i] * p[0] + m[4 + i] * p[1] + m[8 + i] * p[2] + m[12 + i];
 }
 
 void R_DrawViewModel (void)
