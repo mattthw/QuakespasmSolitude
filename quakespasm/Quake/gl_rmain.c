@@ -1020,27 +1020,28 @@ static const muzzle_entry_t muzzle_table[] =
 	 * mesh slot and nothing can be drawn there. The needler's 903-910 and
 	 * the plasma rifle's 695-705 are exactly those decoys. `tools/muzzle.py
 	 * list` now ranks referenced vertices only. */
-	/* r273j (user: "rocket launcher still on the wrong end. needler is in the
-	 * middle. some have the point too far forward"): the mark now sits in the
-	 * CENTRE of the rim instead of on a rim vertex (off[] is the offset from
-	 * the chosen vertex to the ring's centroid), and the forward push is down
-	 * to 2 units, which was reading as past the muzzle. The rocket is at its
-	 * +x end after all: the cross drawn on the -x ring showed up at the far
-	 * end of the barrel on screen. */
-	{ "v_shot",	548, { 2, 1.4, -1.7 } },	/* pistol */
+	/* r273l (user: "both the sniper and pistol were super off, but you seem
+	 * like you moved it left and below the nozzle ... now the assault rifle is
+	 * too high"): the per-gun y/z offsets were the mistake. A tip plane also
+	 * catches the front sight or a hand, so its centroid is not the bore, and
+	 * nudging toward it pushed the mark sideways and down. The mark now sits
+	 * exactly on the chosen ring vertex with a small push along the barrel
+	 * (+x) and nothing else; r_muzzle_off still overrides it live.
+	 * The rocket is the +x annulus (two concentric rings = a tube mouth). */
+	{ "v_shot",	548, { 2, 0, 0 } },	/* pistol */
 	{ "v_shot2",	869, { 2, 0, 0 } },	/* wide buckshot */
 	{ "v_shotgun",	869, { 2, 0, 0 } },
-	{ "v_rocket",	866, { 6, -0.2, -0.4 } },	/* bore is the +x annulus */
-	{ "v_uzi",	474, { 2, -2, -1.7 } },
-	{ "v_sniper",	524, { 2, -2, -4 } },
-	{ "v_plpist",	829, { 2, -3.4, -2 } },
+	{ "v_rocket",	866, { 6, 0, 0 } },	/* bore is the +x annulus */
+	{ "v_uzi",	474, { 2, 0, 0 } },
+	{ "v_sniper",	524, { 2, 0, 0 } },
+	{ "v_plpist",	829, { 2, 0, 0 } },
 	{ "v_needle",	442, { 2, 0, 0 } },	/* 914 is a spike that swings x 140..241 */
 	{ "v_plrifle",	502, { 2, 0, 0 } },
-	{ "v_nail",	683, { 2, -0.3, 2.2 } },
-	{ "v_ar2",	683, { 2, -0.3, 2.2 } },	/* same mesh as v_nail */
-	{ "v_skull",	455, { 0, 3.5, 1.5 } },
-	{ "v_br",	 88, { 0, 0.5, -9.2 } },
-	{ "v_sword",	272, { 0, -1, 1.2 } },
+	{ "v_nail",	683, { 2, 0, 0 } },
+	{ "v_ar2",	683, { 2, 0, 0 } },	/* same mesh as v_nail */
+	{ "v_skull",	455, { 0, 0, 0 } },
+	{ "v_br",	 88, { 0, 0, 0 } },
+	{ "v_sword",	272, { 0, 0, 0 } },
 	{ NULL,		  0, { 0, 0, 0 } }
 };
 
