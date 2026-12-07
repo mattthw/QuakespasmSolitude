@@ -759,16 +759,25 @@ void() func_wall =
  */
 void() wooden_crate =
 {
-	if (!self.model)
+	if (self.model)
 	{
-		// Maps built before this class existed carry point wooden_crate
-		// entities -- an origin with no brush model, so nothing to draw.
-		remove (self);
+		// Brush entity: the crate was drawn in the map, so it is lit by the
+		// level and QC only has to make it solid.
+		self.movetype = MOVETYPE_PUSH;	// static: nothing pushes it around
+		self.solid = SOLID_BSP;
+		setmodel (self, self.model);
 		return;
 	}
-	self.movetype = MOVETYPE_PUSH;	// static: nothing pushes it around
-	self.solid = SOLID_BSP;
-	setmodel (self, self.model);
+
+	/* r287 (user: "I dont get it. I have to make a box and texture it myself?"):
+	 * no -- a point entity draws the shared 32x32x32 crate model, so placing a
+	 * crate is one click in the editor. Its origin is the middle of its base,
+	 * so it rests on the floor point it was placed at. */
+	precache_model2 ("maps/b_woodcrate.bsp");
+	setmodel (self, "maps/b_woodcrate.bsp");
+	setsize (self, '-16 -16 0', '16 16 32');
+	self.movetype = MOVETYPE_NONE;
+	self.solid = SOLID_BBOX;
 };
 
 

@@ -1,0 +1,29 @@
+// wooden_crate.map -- source for the wooden_crate prop model.
+//
+// Compiles to maps/b_woodcrate.bsp, which wooden_crate spawns for the point
+// entities in the maps. A 32x32x32 box of `crate`, centred on x/y and sitting
+// on z=0, so the entity origin is the middle of its base and a crate placed at
+// a floor point rests on the floor.
+//
+// Compile from the repo root (wad keys are relative to THIS file):
+//   toolchain/ericw-tools/qbsp assets/maps/wooden_crate.map
+//
+// A prop bsp carries its own lightmap, so it never takes the level's light.
+// _minlight below keeps it from reading as a black box in a dark corner; add
+// a light entity while compiling if you want a real bake.
+{
+"classname" "worldspawn"
+"wad" "../../assets/textures/wads/solitude128quake.wad;../../assets/textures/wads/solitude256quake.wad;../../assets/textures/wads/kurok.wad;../../assets/textures/wads/makkon-subset.wad;../../assets/textures/wads/bloodgulch2.wad;../../assets/textures/wads/solitude.wad"
+"_tb_mod" "solitude"
+"_tb_def" "external:assets/models/QuakespasmSolitude.fgd"
+"_minlight" "60"
+// brush 0
+{
+( 16 -16 -0 ) ( 16 -16 32 ) ( 16 16 -0 ) crate 0 0 0 1 1
+( -16 16 -0 ) ( -16 16 32 ) ( -16 -16 -0 ) crate 0 0 0 1 1
+( 16 16 -0 ) ( 16 16 32 ) ( -16 16 -0 ) crate 0 0 0 1 1
+( -16 -16 -0 ) ( -16 -16 32 ) ( 16 -16 -0 ) crate 0 0 0 1 1
+( -16 -16 32 ) ( -16 16 32 ) ( 16 -16 32 ) crate 0 0 0 1 1
+( -16 -16 0 ) ( 16 -16 0 ) ( -16 16 0 ) crate 0 0 0 1 1
+}
+}
