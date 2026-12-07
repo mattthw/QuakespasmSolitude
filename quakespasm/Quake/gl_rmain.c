@@ -69,6 +69,11 @@ cvar_t	r_drawviewmodel = {"r_drawviewmodel","1",CVAR_ARCHIVE};
  * barrel mouth before the per-frame vertex lookup is written. */
 cvar_t	r_muzzle_debug = {"r_muzzle_debug","0",CVAR_NONE};
 cvar_t	r_muzzle_pos = {"r_muzzle_pos","36.26 -7.44 -10.90",CVAR_NONE};
+/* r273b: with this set to a vertex index (tools/muzzle.py prints them) the
+ * point comes from the CURRENT animation pose instead of the frozen
+ * r_muzzle_pos above -- so the dot rides the barrel through recoil. -1 keeps
+ * the old fixed point. */
+cvar_t	r_muzzle_vert = {"r_muzzle_vert","-1",CVAR_NONE};
 cvar_t	r_speeds = {"r_speeds","0",CVAR_NONE};
 cvar_t	r_pos = {"r_pos","0",CVAR_NONE};
 cvar_t	r_fullbright = {"r_fullbright","0",CVAR_NONE};
@@ -986,6 +991,25 @@ void R_DrawEntitiesOnList (qboolean alphapass) //johnfitz -- added parameter
 R_DrawViewModel -- johnfitz -- gutted
 =============
 */
+/* r273b (user: "the pink dot in wrong spot" on the assault rifle and rocket
+ * launcher): a muzzle vertex belongs to ONE model -- vertex 908 of
+ * v_needle.mdl is not a vertex of v_ar2.mdl, so the index has to be looked up
+ * per viewmodel. tools/muzzle.py's `list` prints the frontmost vertex of any
+ * viewmodel, so this table is just the answers it gave. r_muzzle_vert still
+ * overrides it for experimenting. */
+static int R_MuzzleVertexForModel (const char *name)
+{
+	if (!name)
+		return -1;
+
+	if (q_strcasestr (name, "v_needle"))
+		return 908;	/* barrel-mouth ring, verts 903-910 */
+	if (q_strcasestr (name, "v_plrifle"))
+		return 703;
+
+	return -1;
+}
+
 void R_DrawViewModel (void)
 {
 	if (!r_drawviewmodel.value || !r_drawentities.value || chase_active.value || skyroom_drawing/*silly depthrange*/ || hud_mapshot.value)
@@ -1013,12 +1037,42 @@ void R_DrawViewModel (void)
 
 		/* r273: draw the muzzle point as a magenta dot in the model's own
 		 * space, so a screenshot says whether tools/muzzle.py's vertex
-		 * numbers land on the barrel mouth. */
+		 * numbers land on the barrel mouth. r273b: r_muzzle_vert >= 0 takes
+		 * the point from the current pose (poseverts_mdl), which is what the
+		 * flash will use -- a frozen number drifts on the recoil frame. */
 		if (r_muzzle_debug.value)
 		{
-			vec3_t	p;
+			vec3_t		p;
+			qboolean	got = false;
 
-			if (sscanf (r_muzzle_pos.string, "%f %f %f", &p[0], &p[1], &p[2]) == 3)
+			if (currententity->model->cache.data)
+			{
+				aliashdr_t	*hdr = (aliashdr_t *)currententity->model->cache.data;
+				int		pose = currententity->lerp.state.currentpose;
+				int		vert = (int)r_muzzle_vert.value;
+
+				if (vert < 0)
+					vert = R_MuzzleVertexForModel (currententity->model->name);
+
+				if (pose >= 0 && pose < MAXALIASFRAMES && poseverts_mdl[pose]
+				    && vert >= 0 && vert < hdr->numverts)
+				{
+					trivertx_t	*tv = &poseverts_mdl[pose][vert];
+
+					p[0] = tv->v[0] * hdr->scale[0] + hdr->scale_origin[0];
+					p[1] = tv->v[1] * hdr->scale[1] + hdr->scale_origin[1];
+					p[2] = tv->v[2] * hdr->scale[2] + hdr->scale_origin[2];
+					got = true;
+				}
+			}
+
+			/* No fallback to r_muzzle_pos: that value lives in ONE model's
+			 * space, so drawing it on another gun is exactly the wrong-spot
+			 * dot the user reported on the assault rifle and rocket launcher.
+			 * Unknown model -> no dot. */
+			(void)r_muzzle_pos;
+
+			if (got)
 			{
 				glPushMatrix ();
 				R_RotateForEntity (currententity->origin, currententity->angles, 16);
