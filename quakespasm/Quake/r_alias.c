@@ -1259,22 +1259,23 @@ void R_DrawAliasModel (entity_t *e)
 	glTranslatef (paliashdr->scale_origin[0], paliashdr->scale_origin[1], paliashdr->scale_origin[2]);
 	glScalef (paliashdr->scale[0], paliashdr->scale[1], paliashdr->scale[2]);
 
-	/* r273d (user: "no dot seen"): the muzzle dot is drawn HERE, inside the
-	 * matrix that actually places the mesh (lerpdata + scale_origin + scale),
-	 * so it cannot land beside the gun the way a separately rebuilt transform
-	 * did. gl_rmain.c fills these two globals with the raw vertex. */
+	/* r273e (user: the dot sat beside the gun on every weapon): the vertex is
+	 * read out of the SAME pose the mesh is sampling (lerpdata.pose1), so the
+	 * dot cannot land on a different animation frame than the barrel shown. */
 	{
-		extern qboolean	r_muzzle_marker;
-		extern vec3_t	r_muzzle_marker_pos;
+		extern int	r_muzzle_marker_vert;
 
-		if (r_muzzle_marker)
+		if (r_muzzle_marker_vert >= 0 && r_muzzle_marker_vert < paliashdr->numverts &&
+		    lerpdata.pose1 >= 0 && lerpdata.pose1 < MAXALIASFRAMES && poseverts_mdl[lerpdata.pose1])
 		{
+			trivertx_t	*tv = &poseverts_mdl[lerpdata.pose1][r_muzzle_marker_vert];
+
 			glDisable (GL_TEXTURE_2D);
 			glDisable (GL_ALPHA_TEST);
 			glPointSize (8.0f);
 			glColor3f (1.0f, 0.0f, 1.0f);
 			glBegin (GL_POINTS);
-			glVertex3f (r_muzzle_marker_pos[0], r_muzzle_marker_pos[1], r_muzzle_marker_pos[2]);
+			glVertex3f (tv->v[0], tv->v[1], tv->v[2]);
 			glEnd ();
 			glPointSize (1.0f);
 			glColor3f (1.0f, 1.0f, 1.0f);

@@ -1010,60 +1010,30 @@ static int R_MuzzleVertexForModel (const char *name)
 	return -1;
 }
 
-/* r273c (user: "I ofc cant see the front of the gun standing behind it"):
- * one place that turns a viewmodel + its current pose into a model-space
- * muzzle point, so the normal draw, the standalone preview and the flash all
- * read it the same way. */
-static qboolean R_MuzzlePoint (entity_t *e, vec3_t p)
+/* r273e (user sent three screenshots: the dot sat beside the gun on every
+ * weapon): the old code guessed which pose was being drawn from
+ * e->lerp.state.currentpose, but the mesh is sampled from lerpdata.pose1 /
+ * pose2 inside R_DrawAliasModel. So this file no longer computes a point at
+ * all -- it only says WHICH vertex to mark, and r_alias.c reads that vertex
+ * out of the very pose it is drawing, inside the model's own matrix. */
+int	r_muzzle_marker_vert = -1;
+
+static int R_MuzzleVertexFor (entity_t *e)
 {
 	aliashdr_t	*hdr;
-	int		pose, vert;
-	trivertx_t	*tv;
+	int		vert;
 
 	if (!e || !e->model || !e->model->cache.data)
-		return false;
-
-	hdr = (aliashdr_t *)e->model->cache.data;
-	pose = e->lerp.state.currentpose;
-	vert = (int)r_muzzle_vert.value;
-	if (vert < 0)
-		vert = R_MuzzleVertexForModel (e->model->name);
-
-	if (pose < 0 || pose >= MAXALIASFRAMES || !poseverts_mdl[pose])
-		return false;
-	if (vert < 0 || vert >= hdr->numverts)
-		return false;
-
-	tv = &poseverts_mdl[pose][vert];
-	p[0] = tv->v[0] * hdr->scale[0] + hdr->scale_origin[0];
-	p[1] = tv->v[1] * hdr->scale[1] + hdr->scale_origin[1];
-	p[2] = tv->v[2] * hdr->scale[2] + hdr->scale_origin[2];
-	return true;
-}
-
-qboolean	r_muzzle_marker = false;
-vec3_t		r_muzzle_marker_pos;
-
-/* r273d (user: "no dot seen but I also only see the back side of the model in
- * front"): the dot is drawn by R_DrawAliasModel itself, inside the matrix that
- * already carries lerpdata, scale_origin and scale. Rebuilding that transform
- * here is what put the dot beside the gun. Undo the model's own scale and
- * origin so the alias code can hand the raw vertex straight to GL. */
-static void R_MuzzleMarker (entity_t *e, const vec3_t p)
-{
-	aliashdr_t	*hdr;
-
-	if (!e || !e->model || !e->model->cache.data)
-		return;
+		return -1;
 
 	hdr = (aliashdr_t *) e->model->cache.data;
-	if (!hdr->scale[0] || !hdr->scale[1] || !hdr->scale[2])
-		return;
+	vert = (int) r_muzzle_vert.value;
+	if (vert < 0)
+		vert = R_MuzzleVertexForModel (e->model->name);
+	if (vert < 0 || vert >= hdr->numverts)
+		return -1;
 
-	r_muzzle_marker_pos[0] = (p[0] - hdr->scale_origin[0]) / hdr->scale[0];
-	r_muzzle_marker_pos[1] = (p[1] - hdr->scale_origin[1]) / hdr->scale[1];
-	r_muzzle_marker_pos[2] = (p[2] - hdr->scale_origin[2]) / hdr->scale[2];
-	r_muzzle_marker = true;
+	return vert;
 }
 
 void R_DrawViewModel (void)
@@ -1103,19 +1073,17 @@ void R_DrawViewModel (void)
 		 * longer drift off the mesh the way a separately rebuilt transform
 		 * did, and the preview is turned round to show the FRONT. */
 		{
-			vec3_t	mz;
-
-			if (r_muzzle_debug.value && R_MuzzlePoint (currententity, mz))
-				R_MuzzleMarker (currententity, mz);
+			if (r_muzzle_debug.value)
+				r_muzzle_marker_vert = R_MuzzleVertexFor (currententity);
 			R_DrawAliasModel (currententity);
-			r_muzzle_marker = false;
+			r_muzzle_marker_vert = -1;
 			Perf_ModelDraw (currententity->model->name, perf_t0);
 		}
 
 		if (r_muzzle_debug.value >= 2)
 		{
 			entity_t	e = *currententity;
-			vec3_t		fwd, right, up, mz;
+			vec3_t		fwd, right, up;
 			double		perf_t0 = Perf_ModelT0 ();
 
 			AngleVectors (currententity->angles, fwd, right, up);
@@ -1125,11 +1093,19 @@ void R_DrawViewModel (void)
 			e.angles[YAW] = currententity->angles[YAW] + 145;	/* r273d: barrel mouth towards the camera */
 			e.angles[PITCH] = currententity->angles[PITCH] - 10;
 			e.angles[ROLL] = 0;
+			/* r273e: the preview is a throwaway copy, so pin its lerp state
+			 * to the values above -- otherwise r_lerpmove blends it back
+			 * toward the gun's own origin and the preview drifts. */
+			VectorCopy (e.origin, e.previousorigin);
+			VectorCopy (e.origin, e.currentorigin);
+			VectorCopy (e.angles, e.previousangles);
+			VectorCopy (e.angles, e.currentangles);
+			e.lerpflags = 0;
 
-			if (R_MuzzlePoint (&e, mz))
-				R_MuzzleMarker (&e, mz);
+			if (r_muzzle_debug.value)
+				r_muzzle_marker_vert = R_MuzzleVertexFor (&e);
 			R_DrawAliasModel (&e);
-			r_muzzle_marker = false;
+			r_muzzle_marker_vert = -1;
 			Perf_ModelDraw (e.model->name, perf_t0);
 		}
 	}
