@@ -1269,6 +1269,30 @@ static qboolean R_MuzzleModelPoint (entity_t *e, vec3_t out)
 	desc = (aliasmesh_t *) ((byte *) hdr + hdr->meshdesc);
 	verts = (trivertx_t *) ((byte *) hdr + hdr->vertexes);
 
+	/* r282c (user: "the muzzle flash is still at the back?"): this path feeds
+	 * the flash, and it still used the stored vertex, so a gun whose tip
+	 * moves between poses put the flash on the receiver. Honour the same
+	 * dyn end the marker uses. */
+	if (ent && (r_muzzle_marker_dyn = (!strcmp (ent->model, "v_shot2") ? 1 : 0)) != 0)
+	{
+		int	bestj = -1;
+		float	bestx = (r_muzzle_marker_dyn > 0) ? -1e9f : 1e9f;
+
+		for (i = 0; i < hdr->numverts_vbo; i++)
+		{
+			float	x = verts[pose * hdr->numverts_vbo + i].v[0];
+
+			if (r_muzzle_marker_dyn > 0 ? (x > bestx) : (x < bestx))
+			{
+				bestx = x;
+				bestj = i;
+			}
+		}
+
+		if (bestj >= 0)
+			tv = &verts[pose * hdr->numverts_vbo + bestj];
+	}
+	else
 	for (i = 0; i < hdr->numverts_vbo; i++)
 		if (desc[i].vertindex == vert)
 		{
