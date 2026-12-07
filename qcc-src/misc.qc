@@ -750,6 +750,27 @@ void() func_wall =
 	setmodel (self, self.model);
 };
 
+/* r286 (user: "wondering if we can get that crate working"): a wooden crate
+ * drawn as brushes in the map. The engine spawns any classname by looking up
+ * a QC function of that name (pr_edict.c: ED_FindFunction("spawnfunc_%s")
+ * first, then the bare classname), so this function existing is what makes
+ * the class real. Static and solid; health/th_die goes here when crates
+ * should break instead of just standing there.
+ */
+void() wooden_crate =
+{
+	if (!self.model)
+	{
+		// Maps built before this class existed carry point wooden_crate
+		// entities -- an origin with no brush model, so nothing to draw.
+		remove (self);
+		return;
+	}
+	self.movetype = MOVETYPE_PUSH;	// static: nothing pushes it around
+	self.solid = SOLID_BSP;
+	setmodel (self, self.model);
+};
+
 
 /*QUAKED func_illusionary (0 .5 .8) ?
 A simple entity that looks solid but lets you walk through it.

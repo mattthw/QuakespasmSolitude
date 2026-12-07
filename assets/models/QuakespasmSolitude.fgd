@@ -449,6 +449,16 @@
 
 @SolidClass base(Appearflags, Targetname) = func_wall : "Wall, starts animation when triggered (if supporting texture)" []
 
+// r286: a crate you draw as brushes. It is a real brush entity (not func_detail)
+// so QC can see it, and it is lit by the level because it lives inside the map.
+@SolidClass base(Appearflags) = wooden_crate : "Wooden crate"
+[
+	_minlight(integer) : "Minimum light level" : 40
+	_dirt(integer) : "Dirtmapping (-1 disables)" : -1
+	_phong(integer) : "Phong shading (1 = on)" : 1
+	_shadow(integer) : "Cast shadows (1 = on)" : 1
+]
+
 
 @SolidClass base(Angle, Appearflags, Targetname) = func_button : "Button"
 [
