@@ -40,6 +40,7 @@ void() W_Precache =
 	precache_model ("progs/needler_dust.spr");
 	precache_model ("progs/plasma_glow.spr");
 	precache_model ("progs/plasma.mdl");
+	precache_model ("progs/plasma.spr");	// r290: the bolt is a sprite now
 	precache_sound ("weapons/ppist.wav");	
 	precache_sound ("weapons/grenpick.wav");
 
@@ -1493,7 +1494,11 @@ void( float w_heat ) W_FirePPistol =
 	plasma.touch = Plasma_Diffuse;
 	plasma.nextthink = (time + 5);
 	plasma.think = Plasma_Diffuse;
-	setmodel (plasma, "progs/plasma.mdl");
+	setmodel (plasma, "progs/plasma.spr");	/* r290 (user: "the plasma projectile
+	 * sprite. its so low quality and ugly"): plasma.mdl is ten vertices and
+	 * sixteen triangles, which reads as a blob at any distance. The 54x54
+	 * plasma sprite was sitting unused in progs/ the whole time. */
+	plasma.scale = 0.55;
 	W_FireGlow();
 	
 	setsize (plasma, '0 0 0', '0 0 0');
@@ -1554,7 +1559,10 @@ void(float charge) W_FirePPCharge =
 	plasma.touch = Plasma_Diffuse;
 	plasma.nextthink = (time + 5);
 	plasma.think = Plasma_Diffuse;
-	setmodel (plasma, "progs/plasma.mdl");
+	setmodel (plasma, "progs/plasma.spr");
+	/* r290 (user: "and it doesnt change when you charge"): the bolt grows with
+	 * the hold, so a full overcharge is visibly a different shot from a tap. */
+	plasma.scale = 0.55 + 0.80 * power;
 	setsize (plasma, '0 0 0', '0 0 0');
 	setorigin (plasma, ((self.origin + (v_forward * 8)) + '0 0 16'));
 	W_FireGlow();
