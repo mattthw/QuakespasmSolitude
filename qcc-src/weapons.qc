@@ -2963,7 +2963,11 @@ void() W_Attack =
 				self.weaponframe = 1;   // 0..3 is the firing animation
 			}
 			self.wepanim = 1;
-			muzzleflash();
+			/* r277 (user: "make sure plasma pistol also doesnt have a western
+			 * style yellow flash. its also alien tech"): muzzleflash() drew
+			 * sprites/muzzleflashN.spr -- the same human powder flash the
+			 * assault rifle uses. A covenant sidearm should not look like a
+			 * musket. */
 			self.charge_pp = 0;
 			self.weaponframe_time = time + 0.1;
 		}
