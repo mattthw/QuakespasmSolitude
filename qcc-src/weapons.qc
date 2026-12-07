@@ -1336,11 +1336,13 @@ void() W_FireGlow =
 	plasma.solid = 2;
 
 	if (self.classname != "player") {
+        plasma.origin = self.origin + '0 0 16';	/* r276: no model to read */
         plasma.velocity = normalize(self.enemy.origin - self.origin);
         plasma.velocity = plasma.velocity * 2000;
         plasma.angles = vectoangles(plasma.velocity);
 	} else {
         makevectors (self.v_angle);
+        plasma.origin = W_MuzzleOrigin (WEAPON_PPISTOL);	/* r276: the barrel */
         plasma.velocity = v_forward;
         plasma.velocity = (plasma.velocity * 3000);			// Note: needs sv_maxvelocity set to something like 10,000 at least!
         plasma.angles = vectoangles (plasma.velocity);
@@ -1349,7 +1351,7 @@ void() W_FireGlow =
 	setmodel (plasma, "progs/plasma_glow.spr");
 	
 	setsize (plasma, '0 0 0', '0 0 0');
-	setorigin (plasma, ((self.origin + (v_forward * 8) + (v_right * 1)) + '0 0 16'));  //setorigin (plasma, ((self.origin + (v_forward * 8)) + '0 0 16'));
+	setorigin (plasma, plasma.origin);	/* r276: the barrel, not the eye */
 };
 
 void () Plasma_Diffuse =
@@ -1567,6 +1569,8 @@ vector(float wep) W_MuzzleOffset =
 		return '24.9 -4.4 -3.4';
 	if (wep == WEAPON_RL)
 		return '45.9 -14.5 0.2';
+	if (wep == WEAPON_PPISTOL)	/* r276 */
+		return '35.1 -7.3 -8.5';
 	return '0 0 0';
 };
 
@@ -2040,7 +2044,9 @@ void() W_FireNeedler =
 	// gunplay (at Performance=8 the needler silently fizzled past 8 airborne
 	// needles). sv_max_needles now only gates needle impact FX (NeedleFxAllowed).
 	r = random();
-	muzzleflash6();
+	/* r276 (user: "given its an alien weapon I dont think it needs a human
+	 * yellow flash"): muzzleflash6 drew sprites/muzzleN.spr, the same yellow
+	 * burst as the human guns. The needle already reads as a firing weapon. */
 	sound (self, CHAN_WEAPON, "weapons/needler.wav", 1, ATTN_NORM); 
 
 	spread = W_Spread(WEAPON_NEEDLER, '0.04 0.04 0');	// r213: bloom
@@ -2186,7 +2192,7 @@ void() W_FireRocket =
 
 	setmodel (missile, "progs/missile.mdl");
 	setsize (missile, '0 0 0', '0 0 0');		
-	setorigin (missile, self.origin + v_forward*8 + '0 0 16');	
+	setorigin (missile, missile.origin);	/* r276: the barrel, not the eye */
 
 };
 
@@ -2529,7 +2535,8 @@ void () W_ThrowGrenade =
 		}
 	
 	setsize (missile, VEC_ORIGIN, VEC_ORIGIN);
-	setorigin (missile, ((self.origin + '0 0 16') + (v_right * CONTENT_SKY)));
+	missile.origin = self.origin + '0 0 16' + v_forward * 20 + (v_right * CONTENT_SKY);	/* r276 (user: "grenades have no muzzle"): thrown from the hand, 20 units ahead of the chest */
+	setorigin (missile, missile.origin);
 };
 
 //=============================================================================
