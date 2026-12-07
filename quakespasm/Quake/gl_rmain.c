@@ -63,12 +63,6 @@ int		d_lightstylevalue[MAX_LIGHTSTYLES];	// 8.8 fraction of base light value
 cvar_t	r_norefresh = {"r_norefresh","0",CVAR_NONE};
 cvar_t	r_drawentities = {"r_drawentities","1",CVAR_NONE};
 cvar_t	r_drawviewmodel = {"r_drawviewmodel","1",CVAR_ARCHIVE};
-/* r271 (user: "based on FOV, weapons can clip with camera so you see inside
- * the weapon"): the gun is drawn with the world projection, so a wide world
- * FOV pushes the near end of the model behind the camera plane and you end up
- * looking at its hollow inside. Draw the viewmodel with this FOV instead;
- * 0 follows the world FOV (the old behaviour). */
-cvar_t	r_viewmodel_fov = {"r_viewmodel_fov","74",CVAR_ARCHIVE};
 cvar_t	r_speeds = {"r_speeds","0",CVAR_NONE};
 cvar_t	r_pos = {"r_pos","0",CVAR_NONE};
 cvar_t	r_fullbright = {"r_fullbright","0",CVAR_NONE};
@@ -986,50 +980,6 @@ void R_DrawEntitiesOnList (qboolean alphapass) //johnfitz -- added parameter
 R_DrawViewModel -- johnfitz -- gutted
 =============
 */
-/*
-================
-R_ViewModelProjection
-
-r271 (user: "based on FOV, weapons can clip with camera so you see inside the
-weapon"): swap in a narrower projection for the one viewmodel draw, so a wide
-world FOV can no longer put the camera inside the gun. The matrix carries
-1/tan(fov/2) on both axes, so scaling those elements (and the skew terms) is a
-pure FOV change that leaves the aspect alone and moves nothing sideways. The
-depth-range hack around the draw still keeps the gun out of walls.
-orig receives the world matrix for R_ViewModelProjectionEnd.
-================
-*/
-static void R_ViewModelProjection (float *orig)
-{
-	float	k, m[16];
-
-	glGetFloatv (GL_PROJECTION_MATRIX, orig);
-
-	if (r_viewmodel_fov.value <= 0.0f)
-		return;		/* follow the world FOV: nothing to do */
-
-	k = tan (r_fovx * M_PI_DIV_180 * 0.5) / tan (r_viewmodel_fov.value * M_PI_DIV_180 * 0.5);
-
-	memcpy (m, orig, sizeof (m));
-	m[0] *= k;
-	m[5] *= k;
-	m[8] *= k;
-	m[9] *= k;
-
-	glMatrixMode (GL_PROJECTION);
-	glLoadMatrixf (m);
-}
-
-static void R_ViewModelProjectionEnd (const float *orig)
-{
-	if (r_viewmodel_fov.value <= 0.0f)
-		return;
-
-	glMatrixMode (GL_PROJECTION);
-	glLoadMatrixf (orig);
-	glMatrixMode (GL_MODELVIEW);
-}
-
 void R_DrawViewModel (void)
 {
 	if (!r_drawviewmodel.value || !r_drawentities.value || chase_active.value || skyroom_drawing/*silly depthrange*/ || hud_mapshot.value)
@@ -1050,14 +1000,10 @@ void R_DrawViewModel (void)
 	// hack the depth range to prevent view model from poking into walls
 	glDepthRange (0, 0.3);
 	{
-		float	origproj[16];	// r271
-		double	perf_t0;
+		double	perf_t0 = Perf_ModelT0 ();	// perf B11
 
-		R_ViewModelProjection (origproj);
-		perf_t0 = Perf_ModelT0 ();	// perf B11
 		R_DrawAliasModel (currententity);
 		Perf_ModelDraw (currententity->model->name, perf_t0);
-		R_ViewModelProjectionEnd (origproj);
 	}
 	glDepthRange (0, 1);
 }
@@ -1252,12 +1198,8 @@ void R_ShowTris (void)
 			&& currententity->model
 			&& currententity->model->type == mod_alias)
 		{
-			float	origproj[16];	// r271
-
 			glDepthRange (0, 0.3);
-			R_ViewModelProjection (origproj);
 			R_DrawAliasModel_ShowTris (currententity);
-			R_ViewModelProjectionEnd (origproj);
 			glDepthRange (0, 1);
 		}
 	}
