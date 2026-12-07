@@ -1259,6 +1259,30 @@ void R_DrawAliasModel (entity_t *e)
 	glTranslatef (paliashdr->scale_origin[0], paliashdr->scale_origin[1], paliashdr->scale_origin[2]);
 	glScalef (paliashdr->scale[0], paliashdr->scale[1], paliashdr->scale[2]);
 
+	/* r273d (user: "no dot seen"): the muzzle dot is drawn HERE, inside the
+	 * matrix that actually places the mesh (lerpdata + scale_origin + scale),
+	 * so it cannot land beside the gun the way a separately rebuilt transform
+	 * did. gl_rmain.c fills these two globals with the raw vertex. */
+	{
+		extern qboolean	r_muzzle_marker;
+		extern vec3_t	r_muzzle_marker_pos;
+
+		if (r_muzzle_marker)
+		{
+			glDisable (GL_TEXTURE_2D);
+			glDisable (GL_ALPHA_TEST);
+			glPointSize (8.0f);
+			glColor3f (1.0f, 0.0f, 1.0f);
+			glBegin (GL_POINTS);
+			glVertex3f (r_muzzle_marker_pos[0], r_muzzle_marker_pos[1], r_muzzle_marker_pos[2]);
+			glEnd ();
+			glPointSize (1.0f);
+			glColor3f (1.0f, 1.0f, 1.0f);
+			glEnable (GL_ALPHA_TEST);
+			glEnable (GL_TEXTURE_2D);
+		}
+	}
+
 	//
 	// random stuff
 	//

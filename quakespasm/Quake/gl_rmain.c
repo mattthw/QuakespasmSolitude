@@ -1010,6 +1010,62 @@ static int R_MuzzleVertexForModel (const char *name)
 	return -1;
 }
 
+/* r273c (user: "I ofc cant see the front of the gun standing behind it"):
+ * one place that turns a viewmodel + its current pose into a model-space
+ * muzzle point, so the normal draw, the standalone preview and the flash all
+ * read it the same way. */
+static qboolean R_MuzzlePoint (entity_t *e, vec3_t p)
+{
+	aliashdr_t	*hdr;
+	int		pose, vert;
+	trivertx_t	*tv;
+
+	if (!e || !e->model || !e->model->cache.data)
+		return false;
+
+	hdr = (aliashdr_t *)e->model->cache.data;
+	pose = e->lerp.state.currentpose;
+	vert = (int)r_muzzle_vert.value;
+	if (vert < 0)
+		vert = R_MuzzleVertexForModel (e->model->name);
+
+	if (pose < 0 || pose >= MAXALIASFRAMES || !poseverts_mdl[pose])
+		return false;
+	if (vert < 0 || vert >= hdr->numverts)
+		return false;
+
+	tv = &poseverts_mdl[pose][vert];
+	p[0] = tv->v[0] * hdr->scale[0] + hdr->scale_origin[0];
+	p[1] = tv->v[1] * hdr->scale[1] + hdr->scale_origin[1];
+	p[2] = tv->v[2] * hdr->scale[2] + hdr->scale_origin[2];
+	return true;
+}
+
+qboolean	r_muzzle_marker = false;
+vec3_t		r_muzzle_marker_pos;
+
+/* r273d (user: "no dot seen but I also only see the back side of the model in
+ * front"): the dot is drawn by R_DrawAliasModel itself, inside the matrix that
+ * already carries lerpdata, scale_origin and scale. Rebuilding that transform
+ * here is what put the dot beside the gun. Undo the model's own scale and
+ * origin so the alias code can hand the raw vertex straight to GL. */
+static void R_MuzzleMarker (entity_t *e, const vec3_t p)
+{
+	aliashdr_t	*hdr;
+
+	if (!e || !e->model || !e->model->cache.data)
+		return;
+
+	hdr = (aliashdr_t *) e->model->cache.data;
+	if (!hdr->scale[0] || !hdr->scale[1] || !hdr->scale[2])
+		return;
+
+	r_muzzle_marker_pos[0] = (p[0] - hdr->scale_origin[0]) / hdr->scale[0];
+	r_muzzle_marker_pos[1] = (p[1] - hdr->scale_origin[1]) / hdr->scale[1];
+	r_muzzle_marker_pos[2] = (p[2] - hdr->scale_origin[2]) / hdr->scale[2];
+	r_muzzle_marker = true;
+}
+
 void R_DrawViewModel (void)
 {
 	if (!r_drawviewmodel.value || !r_drawentities.value || chase_active.value || skyroom_drawing/*silly depthrange*/ || hud_mapshot.value)
@@ -1032,63 +1088,49 @@ void R_DrawViewModel (void)
 	{
 		double	perf_t0 = Perf_ModelT0 ();	// perf B11
 
-		R_DrawAliasModel (currententity);
-		Perf_ModelDraw (currententity->model->name, perf_t0);
-
 		/* r273: draw the muzzle point as a magenta dot in the model's own
 		 * space, so a screenshot says whether tools/muzzle.py's vertex
 		 * numbers land on the barrel mouth. r273b: r_muzzle_vert >= 0 takes
 		 * the point from the current pose (poseverts_mdl), which is what the
-		 * flash will use -- a frozen number drifts on the recoil frame. */
-		if (r_muzzle_debug.value)
+		 * flash will use -- a frozen number drifts on the recoil frame.
+		 * r273c (user: "I ofc cant see the front of the gun standing behind
+		 * it"): r_muzzle_debug 2 also draws the gun ON ITS OWN, turned to a
+		 * three-quarter view in front of the camera, so the barrel mouth and
+		 * the dot can actually be seen.
+		 * r273d (user: "no dot seen but I also only see the back side of the
+		 * model in front"): the dot is drawn INSIDE the alias model's own
+		 * matrix now (R_DrawAliasModel reads r_muzzle_marker), so it can no
+		 * longer drift off the mesh the way a separately rebuilt transform
+		 * did, and the preview is turned round to show the FRONT. */
 		{
-			vec3_t		p;
-			qboolean	got = false;
+			vec3_t	mz;
 
-			if (currententity->model->cache.data)
-			{
-				aliashdr_t	*hdr = (aliashdr_t *)currententity->model->cache.data;
-				int		pose = currententity->lerp.state.currentpose;
-				int		vert = (int)r_muzzle_vert.value;
+			if (r_muzzle_debug.value && R_MuzzlePoint (currententity, mz))
+				R_MuzzleMarker (currententity, mz);
+			R_DrawAliasModel (currententity);
+			r_muzzle_marker = false;
+			Perf_ModelDraw (currententity->model->name, perf_t0);
+		}
 
-				if (vert < 0)
-					vert = R_MuzzleVertexForModel (currententity->model->name);
+		if (r_muzzle_debug.value >= 2)
+		{
+			entity_t	e = *currententity;
+			vec3_t		fwd, right, up, mz;
+			double		perf_t0 = Perf_ModelT0 ();
 
-				if (pose >= 0 && pose < MAXALIASFRAMES && poseverts_mdl[pose]
-				    && vert >= 0 && vert < hdr->numverts)
-				{
-					trivertx_t	*tv = &poseverts_mdl[pose][vert];
+			AngleVectors (currententity->angles, fwd, right, up);
+			e.origin[0] = r_refdef.vieworg[0] + fwd[0] * 62 + right[0] * 12 + up[0] * 1;
+			e.origin[1] = r_refdef.vieworg[1] + fwd[1] * 62 + right[1] * 12 + up[1] * 1;
+			e.origin[2] = r_refdef.vieworg[2] + fwd[2] * 62 + right[2] * 12 + up[2] * 1;
+			e.angles[YAW] = currententity->angles[YAW] + 145;	/* r273d: barrel mouth towards the camera */
+			e.angles[PITCH] = currententity->angles[PITCH] - 10;
+			e.angles[ROLL] = 0;
 
-					p[0] = tv->v[0] * hdr->scale[0] + hdr->scale_origin[0];
-					p[1] = tv->v[1] * hdr->scale[1] + hdr->scale_origin[1];
-					p[2] = tv->v[2] * hdr->scale[2] + hdr->scale_origin[2];
-					got = true;
-				}
-			}
-
-			/* No fallback to r_muzzle_pos: that value lives in ONE model's
-			 * space, so drawing it on another gun is exactly the wrong-spot
-			 * dot the user reported on the assault rifle and rocket launcher.
-			 * Unknown model -> no dot. */
-			(void)r_muzzle_pos;
-
-			if (got)
-			{
-				glPushMatrix ();
-				R_RotateForEntity (currententity->origin, currententity->angles, 16);
-				glDisable (GL_TEXTURE_2D);
-				glDisable (GL_ALPHA_TEST);
-				glPointSize (8.0f);
-				glColor3f (1.0f, 0.0f, 1.0f);
-				glBegin (GL_POINTS);
-				glVertex3f (p[0], p[1], p[2]);
-				glEnd ();
-				glPointSize (1.0f);
-				glColor3f (1.0f, 1.0f, 1.0f);
-				glEnable (GL_ALPHA_TEST);
-				glEnable (GL_TEXTURE_2D);
-				glPopMatrix ();
-			}
+			if (R_MuzzlePoint (&e, mz))
+				R_MuzzleMarker (&e, mz);
+			R_DrawAliasModel (&e);
+			r_muzzle_marker = false;
+			Perf_ModelDraw (e.model->name, perf_t0);
 		}
 	}
 	glDepthRange (0, 1);
