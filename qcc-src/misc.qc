@@ -305,6 +305,7 @@ void() barrel_explode =
 	 * on the wall face. */
 	corpse.movetype = MOVETYPE_BOUNCE;
 	corpse.solid = SOLID_BBOX;
+	corpse.effects = EF_FLAG1;	// r285: turn the tumble about the can's middle
 	corpse.takedamage = DAMAGE_NO;
 	corpse.enemy = self.enemy;
 	corpse.owner = self.owner;
@@ -357,9 +358,14 @@ void() barrel_explode =
 	 * a turntable spin, which is what the old 180-480 yaw rate looked like.
 	 * Pitch and roll are what read as tumbling end over end, so those lead now
 	 * and yaw is a slow drift. */
-	corpse.avelocity_x = 260 + random() * 260;	// pitch: end over end
-	corpse.avelocity_y = 60 + random() * 120;	// yaw: slow drift only
-	corpse.avelocity_z = 200 + random() * 240;	// roll: also end over end
+	/* r284b (user: "why is it wiggling around?"): two large Euler rates at once
+	 * do not compose into a rigid tumble -- Quake angles are an absolute
+	 * pitch/yaw/roll triple, so a fast pitch plus a fast roll makes the can
+	 * wobble around its own diagonal instead of turning over. One dominant
+	 * axis is what reads as a real spin. */
+	corpse.avelocity_x = 240 + random() * 160;	// pitch: the tumble
+	corpse.avelocity_y = 20 + random() * 40;	// yaw: a slow drift
+	corpse.avelocity_z = 0;				// no roll: it only wobbles
 	/* r284: health doubles as the "blast has gone off" flag on the body, and
 	 * the fuse is what staggers a chain instead of popping the whole row. */
 	corpse.health = 0;

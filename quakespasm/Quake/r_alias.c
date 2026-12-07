@@ -24,6 +24,11 @@ Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA  02111-1307, USA.
 
 #include "quakedef.h"
 
+/* r285: the QC's EF_FLAG1. Bit 16 has no engine meaning here (EF_NODRAW is not
+ * compiled in), so the mod borrows it to say "pivot this model about its own
+ * centre instead of its origin". */
+#define EF_MODELPIVOT	16
+
 extern cvar_t r_drawflat, gl_overbright_models, gl_fullbrights, r_lerpmodels, r_lerpmove; //johnfitz
 extern cvar_t r_light_cache, r_lerpskip_dist; //perf B5
 
@@ -1261,7 +1266,33 @@ void R_DrawAliasModel (entity_t *e)
 		//
 		glPushMatrix ();
 	}
-	R_RotateForEntity (lerpdata.origin, lerpdata.angles, e->netstate.scale);
+	/* r285 (user: "its not even rotating around its middle, its like rotating
+	 * around its corner!"): a prop model is authored with its origin at its
+	 * base, so pitching it swings the can about its feet. The QC marks a body
+	 * that should turn over with EF_FLAG1 (bit 16, which the engine gives no
+	 * meaning to), and then the pivot is the model's own centre: the rotation
+	 * happens about (origin + centre) and the mesh is shifted back by -centre,
+	 * which leaves the rest pose exactly where it was. */
+	if (e->eflags & EF_MODELPIVOT)
+	{
+		vec3_t	pc, po;
+
+		pc[0] = paliashdr->scale_origin[0] + paliashdr->scale[0] * 0.5f
+			* (paliashdr->frames[0].bboxmin.v[0] + paliashdr->frames[0].bboxmax.v[0]);
+		pc[1] = paliashdr->scale_origin[1] + paliashdr->scale[1] * 0.5f
+			* (paliashdr->frames[0].bboxmin.v[1] + paliashdr->frames[0].bboxmax.v[1]);
+		pc[2] = paliashdr->scale_origin[2] + paliashdr->scale[2] * 0.5f
+			* (paliashdr->frames[0].bboxmin.v[2] + paliashdr->frames[0].bboxmax.v[2]);
+
+		po[0] = lerpdata.origin[0] + pc[0];
+		po[1] = lerpdata.origin[1] + pc[1];
+		po[2] = lerpdata.origin[2] + pc[2];
+
+		R_RotateForEntity (po, lerpdata.angles, e->netstate.scale);
+		glTranslatef (-pc[0], -pc[1], -pc[2]);
+	}
+	else
+		R_RotateForEntity (lerpdata.origin, lerpdata.angles, e->netstate.scale);
 	glTranslatef (paliashdr->scale_origin[0], paliashdr->scale_origin[1], paliashdr->scale_origin[2]);
 	glScalef (paliashdr->scale[0], paliashdr->scale[1], paliashdr->scale[2]);
 
