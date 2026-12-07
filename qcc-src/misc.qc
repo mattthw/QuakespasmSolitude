@@ -327,14 +327,19 @@ void() barrel_explode =
 	 * along the shot that killed it, with a random speed, a random sideways
 	 * scatter and a random tumble, so no two coils fly the same arc. */
 	up = '0 0 0';
-	up_z = 150 + random() * 130;
+	up_z = 140 + random() * 180;
 
 	if (vlen (self.coil_dir) > 0.1)
 	{
 		dir = normalize (self.coil_dir);
-		corpse.velocity = dir * (240 + random() * 160) + up;
-		corpse.velocity_x = corpse.velocity_x + (random() - 0.5) * 140;
-		corpse.velocity_y = corpse.velocity_y + (random() - 0.5) * 140;
+		/* r283c (user: "they still only seem to have one way they go"): the
+		 * speed spread was too small to read as different arcs, and the only
+		 * scatter was sideways. Widen the speed, add a random up-kick and a
+		 * full random lateral shove, so two cans shot the same way separate. */
+		corpse.velocity = dir * (220 + random() * 200) + up;
+		corpse.velocity_x = corpse.velocity_x + (random() - 0.5) * 220;
+		corpse.velocity_y = corpse.velocity_y + (random() - 0.5) * 220;
+		corpse.velocity_z = corpse.velocity_z + (random() - 0.5) * 90;
 	}
 	else if (self.enemy != world && vlen (self.origin - self.enemy.origin) > 1)
 	{

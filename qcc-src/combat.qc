@@ -174,6 +174,14 @@ void(entity targ, entity inflictor, entity attacker, float damage, INTEGER mod) 
 	if (!targ.takedamage)
 		return;
 
+	/* r283c (user: "they still only seem to have one way they go"): a rocket,
+	 * plasma bolt, needle or grenade IS the trajectory, but only hitscan goes
+	 * through TraceAttack -- so a prop killed by a projectile had no direction
+	 * and fell back to "away from the attacker", which is the same every time.
+	 * Take the missile's own velocity as the push direction. */
+	if (inflictor != world && inflictor != targ && vlen (inflictor.velocity) > 10)
+		targ.coil_dir = normalize (inflictor.velocity);
+
 // used by buttons and triggers to set activator for target firing
 	damage_attacker = attacker;
 
