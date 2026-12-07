@@ -157,6 +157,8 @@ extern	cvar_t	r_norefresh;
 extern	cvar_t	r_drawentities;
 extern	cvar_t	r_drawworld;
 extern	cvar_t	r_drawviewmodel;
+extern	cvar_t	r_muzzle_debug;	// r273: muzzle preview marker
+extern	cvar_t	r_muzzle_pos;	// r273: model-space point it marks
 extern	cvar_t	r_speeds;
 extern	cvar_t	r_pos;
 extern	cvar_t	r_waterwarp;

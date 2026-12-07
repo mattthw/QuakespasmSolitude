@@ -63,6 +63,12 @@ int		d_lightstylevalue[MAX_LIGHTSTYLES];	// 8.8 fraction of base light value
 cvar_t	r_norefresh = {"r_norefresh","0",CVAR_NONE};
 cvar_t	r_drawentities = {"r_drawentities","1",CVAR_NONE};
 cvar_t	r_drawviewmodel = {"r_drawviewmodel","1",CVAR_ARCHIVE};
+/* r273 (user: "preview the location first?"): muzzle preview. r_muzzle_pos is
+ * a point in MODEL space -- exactly what tools/muzzle.py prints for a vertex
+ * (needler vertex 908, frame 0) -- so the dot can be checked against the real
+ * barrel mouth before the per-frame vertex lookup is written. */
+cvar_t	r_muzzle_debug = {"r_muzzle_debug","0",CVAR_NONE};
+cvar_t	r_muzzle_pos = {"r_muzzle_pos","36.26 -7.44 -10.90",CVAR_NONE};
 cvar_t	r_speeds = {"r_speeds","0",CVAR_NONE};
 cvar_t	r_pos = {"r_pos","0",CVAR_NONE};
 cvar_t	r_fullbright = {"r_fullbright","0",CVAR_NONE};
@@ -1004,6 +1010,32 @@ void R_DrawViewModel (void)
 
 		R_DrawAliasModel (currententity);
 		Perf_ModelDraw (currententity->model->name, perf_t0);
+
+		/* r273: draw the muzzle point as a magenta dot in the model's own
+		 * space, so a screenshot says whether tools/muzzle.py's vertex
+		 * numbers land on the barrel mouth. */
+		if (r_muzzle_debug.value)
+		{
+			vec3_t	p;
+
+			if (sscanf (r_muzzle_pos.string, "%f %f %f", &p[0], &p[1], &p[2]) == 3)
+			{
+				glPushMatrix ();
+				R_RotateForEntity (currententity->origin, currententity->angles, 16);
+				glDisable (GL_TEXTURE_2D);
+				glDisable (GL_ALPHA_TEST);
+				glPointSize (8.0f);
+				glColor3f (1.0f, 0.0f, 1.0f);
+				glBegin (GL_POINTS);
+				glVertex3f (p[0], p[1], p[2]);
+				glEnd ();
+				glPointSize (1.0f);
+				glColor3f (1.0f, 1.0f, 1.0f);
+				glEnable (GL_ALPHA_TEST);
+				glEnable (GL_TEXTURE_2D);
+				glPopMatrix ();
+			}
+		}
 	}
 	glDepthRange (0, 1);
 }
