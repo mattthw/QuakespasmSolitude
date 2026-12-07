@@ -294,6 +294,39 @@ vector(float wep) weapon_range =
 /*
 -=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=
 
+bot_weapon_ammo
+
+r270 (user: "sometimes the bots dont change weapons when they are out of ammo.
+i just witnissed bot chase me with empty rocket launcher"): the held weapon
+used to be re-evaluated only when the enemy was OUTSIDE its range, and range
+says nothing about ammo -- a launcher at 200 units is "in range" forever, so
+an empty one stayed equipped. Same thresholds as the picker below.
+
+-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=
+*/
+
+float(float wep) bot_weapon_ammo =
+{
+	if (wep == WEAPON_RL)
+		return self.ammo_rockets >= 1;
+	else if (wep == WEAPON_SNIPER)
+		return self.ammo_rockets >= 1;
+	else if (wep == WEAPON_PPISTOL)
+		return self.ammo_cells >= 1;
+	else if (wep == WEAPON_UZI)
+		return self.ammo_nails >= 2;
+	else if (wep == WEAPON_AR)
+		return self.ammo_nails >= 1;
+	else if (wep == WEAPON_SHOT)
+		return self.ammo_shells >= 2;
+	else if (wep == WEAPON_PISTOL)
+		return self.ammo_shells >= 1;
+	return TRUE;
+};
+
+/*
+-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=
+
 bot_weapon_switch
 
 Pick a weapon based on range / ammo
@@ -369,6 +402,11 @@ void(float brange) bot_weapon_switch =
 			return;
 		}
 	}
+
+	/* r270 (user): every loaded weapon was out of range, so the loop above
+	 * left the empty one equipped. Take the best loaded weapon anyway --
+	 * brange -1 returns on the first ammo match and cannot recurse. */
+	bot_weapon_switch(-1);
 };
 float max_nades;
 void(float enemy_range) bot_shoot = 
@@ -430,7 +468,9 @@ void() bot_fight_style =
 
 	foedist = vlen(org - self.origin);
 	v = weapon_range(self.weapon);
-	if (foedist > v_y && foedist < v_z)
+	/* r270 (user): an empty weapon is never "in range" -- switch instead of
+	 * standing there clicking. */
+	if (bot_weapon_ammo(self.weapon) && foedist > v_y && foedist < v_z)
 	{
 		traceline(self.origin + self.view_ofs, self.origin + self.view_ofs + v_forward * v_z, FALSE, self);
 		if (vlen(trace_endpos - (self.origin + self.view_ofs)) >= v_y)
