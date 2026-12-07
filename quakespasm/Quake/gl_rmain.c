@@ -1030,9 +1030,9 @@ static const muzzle_entry_t muzzle_table[] =
 	 * exactly on the chosen ring vertex with a small push along the barrel
 	 * (+x) and nothing else; r_muzzle_off still overrides it live.
 	 * The rocket is the +x annulus (two concentric rings = a tube mouth). */
-	{ "v_shot",	548, { 2, 0, 0 } },	/* pistol */
-	{ "v_shot2",	869, { 2, 0, 0 } },	/* wide buckshot */
-	{ "v_shotgun",	869, { 2, 0, 0 } },
+	{ "v_shot",	564, { 2, 0, 0 } },	/* pistol */
+	{ "v_shot2",	814, { 2, 0, 0 } },	/* wide buckshot */
+	{ "v_shotgun",	823, { 2, 0, 0 } },
 	{ "v_rocket",	866, { 6, 0, 0 } },	/* bore is the +x annulus */
 	{ "v_uzi",	474, { 2, 0, 0 } },
 	{ "v_sniper",	524, { 2, 0, 0 } },
