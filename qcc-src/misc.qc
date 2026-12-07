@@ -268,6 +268,7 @@ void() coil_shove =
 void() barrel_explode =
 {
 	local entity corpse;
+	local vector dir, up;
 
 	self.takedamage = DAMAGE_NO;
 	self.classname = "explo_box";
@@ -320,12 +321,36 @@ void() barrel_explode =
 		setsize (corpse, '-10 -10 0', '10 10 48');
 	setorigin (corpse, self.origin + '0 0 2');
 
-	if (self.enemy != world && vlen (self.origin - self.enemy.origin) > 1)
-		corpse.velocity = normalize (self.origin - self.enemy.origin) * 300 + '0 0 220';
-	else
-		corpse.velocity = '0 0 260';
+	/* r283 (user: "im sick of the fusion coil always moving the same direction
+	 * when I hit it. it should go away from the last trajectory bullet first of
+	 * all, and second of all should have more than one animated path"): launch
+	 * along the shot that killed it, with a random speed, a random sideways
+	 * scatter and a random tumble, so no two coils fly the same arc. */
+	up = '0 0 0';
+	up_z = 150 + random() * 130;
 
-	corpse.avelocity = '0 120 0';	// r259: yaw (see coil_shove)
+	if (vlen (self.coil_dir) > 0.1)
+	{
+		dir = normalize (self.coil_dir);
+		corpse.velocity = dir * (240 + random() * 160) + up;
+		corpse.velocity_x = corpse.velocity_x + (random() - 0.5) * 140;
+		corpse.velocity_y = corpse.velocity_y + (random() - 0.5) * 140;
+	}
+	else if (self.enemy != world && vlen (self.origin - self.enemy.origin) > 1)
+	{
+		/* r283: an explosion with no bullet behind it still throws the can
+		 * away from whoever set it off. */
+		dir = normalize (self.origin - self.enemy.origin);
+		corpse.velocity = dir * (240 + random() * 120) + up;
+	}
+	else
+		corpse.velocity = '0 0 0' + up * 1.6;
+
+	/* r283: the tumble rates are per-can now (coil_debris_fly integrates them),
+	 * so the spin differs every time as well. */
+	corpse.avelocity_x = 80 + random() * 180;
+	corpse.avelocity_y = 180 + random() * 300;
+	corpse.avelocity_z = 40 + random() * 160;
 	corpse.think = coil_debris_fly;
 	corpse.cnt = 0;						// r261: bounces so far
 	corpse.attack_finished = time + 0.35 + random() * 0.35;	// r262: longer fuse
@@ -387,9 +412,11 @@ void() coil_debris_fly =
 
 	setorigin (self, self.origin + step);
 	/* r262: tumble on all three axes -- a single slow yaw read as sliding. */
-	self.angles_x = self.angles_x + 150 * dt;
-	self.angles_y = self.angles_y + 320 * dt;
-	self.angles_z = self.angles_z + 90 * dt;
+	/* r283: spin at the rates this can was launched with, so the tumble is
+	 * different every time instead of the same 150/320/90 every can. */
+	self.angles_x = self.angles_x + self.avelocity_x * dt;
+	self.angles_y = self.angles_y + self.avelocity_y * dt;
+	self.angles_z = self.angles_z + self.avelocity_z * dt;
 
 	if (time >= self.attack_finished)
 	{
