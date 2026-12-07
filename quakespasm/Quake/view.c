@@ -83,6 +83,7 @@ cvar_t r_viewmodeloffset = {"r_viewmodeloffset", "0", CVAR_ARCHIVE};
 cvar_t v_buckshot_pitch = {"v_buckshot_pitch", "15", CVAR_NONE};	//solitude: extra upward pitch (degrees) for the wide buckshot gun (progs/v_shot2.mdl). Default is Solitude tuning, not vanilla (0 restores old behavior). Not archived - code is the source of truth.
 cvar_t v_pistol_pitch = {"v_pistol_pitch", "0", CVAR_NONE};	//solitude: extra upward pitch (degrees) for the pistol mesh (progs/v_shot.mdl, the vanilla pump-gun model)
 cvar_t v_buckshot_down = {"v_buckshot_down", "4", CVAR_NONE};	//solitude: lowers the buckshot gun view model (v_shot2.mdl) in world units; r_viewmodeloffset is global, this is per-gun
+cvar_t v_plrifle_down = {"v_plrifle_down", "4", CVAR_NONE};	//r272 (user: "the plasma rifle, still clips. maybe its just too high up?"): lowers the plasma rifle view model (progs/v_plrifle.mdl) in world units, same lever as v_buckshot_down. At wide FOV the eye sat inside the model's rear end, so its hollow interior showed. Not archived - code is the source of truth.
 cvar_t v_sword_pitch = {"v_sword_pitch", "8", CVAR_NONE};	//solitude r116d: sword mesh (progs/v_sword.mdl) pitch correction. +15 way too high, -15 nose down; user dialed +4 then final +8 by eye in live console (2026-11-17). Not archived - code is the source of truth.
 
 #ifndef min
@@ -1088,6 +1089,11 @@ if (cl.stats[STAT_HEALTH] > 0)
 		if (v_buckshot_down.value)
 			view->origin[2] -= v_buckshot_down.value;
 	}
+	else if (view->model && q_strcasestr (view->model->name, "v_plrifle"))	//r272: plasma rifle sits too high at wide FOV
+	{
+		if (v_plrifle_down.value)
+			view->origin[2] -= v_plrifle_down.value;
+	}
 	else if (v_sword_pitch.value && view->model && q_strcasestr (view->model->name, "v_sword."))	//r116: same baked-pose lift for the sword
 		view->angles[PITCH] += v_sword_pitch.value;
 
@@ -1231,5 +1237,6 @@ void V_Init (void)
 	Cvar_RegisterVariable (&v_pistol_pitch);	//solitude
 	Cvar_RegisterVariable (&v_buckshot_down);	//solitude
 	Cvar_RegisterVariable (&v_sword_pitch);	//solitude r116
+	Cvar_RegisterVariable (&v_plrifle_down);	//r272
 }
 
