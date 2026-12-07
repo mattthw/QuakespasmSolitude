@@ -32,6 +32,7 @@ void () NeedlerHome;
 .vector coil_home;	// r258: where an exploding prop goes back to
 .string coil_mdl;	// r258: its own model, so boxes respawn as boxes
 .vector coil_dir;	// r283: direction of the last bullet that hit this prop
+.float coil_blast;	// r284: when this can's own blast goes off
 .float charge_pp;
 .float pp_held;
 	// r205: plasma-pistol trigger edge latch (fires on press)

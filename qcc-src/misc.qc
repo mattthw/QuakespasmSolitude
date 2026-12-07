@@ -303,8 +303,8 @@ void() barrel_explode =
 	 * rendered inside / through the wall. A traceline can never enter
 	 * geometry, so the arc is integrated in QC and the burst happens exactly
 	 * on the wall face. */
-	corpse.movetype = MOVETYPE_NONE;
-	corpse.solid = SOLID_NOT;
+	corpse.movetype = MOVETYPE_BOUNCE;
+	corpse.solid = SOLID_BBOX;
 	corpse.takedamage = DAMAGE_NO;
 	corpse.enemy = self.enemy;
 	corpse.owner = self.owner;
@@ -332,14 +332,14 @@ void() barrel_explode =
 	 * height with a mostly horizontal push skims the floor and pops on the
 	 * first touch, which reads as one preset arc. Halo's can goes UP, so the
 	 * launch is mostly vertical and the horizontal part only carries it. */
-	up_z = 320 + random() * 260;
+	up_z = 200 + random() * 200;	// profile: Z boost 200-400
 
 	if (vlen (self.coil_dir) > 0.1)
 	{
 		dir = normalize (self.coil_dir);
-		corpse.velocity = dir * (120 + random() * 180) + up;
-		corpse.velocity_x = corpse.velocity_x + (random() - 0.5) * 180;
-		corpse.velocity_y = corpse.velocity_y + (random() - 0.5) * 180;
+		corpse.velocity = dir * (150 + random() * 200) + up;	// XY 150-350
+		corpse.velocity_x = corpse.velocity_x + (random() - 0.5) * 90;
+		corpse.velocity_y = corpse.velocity_y + (random() - 0.5) * 90;
 	}
 	else if (self.enemy != world && vlen (self.origin - self.enemy.origin) > 1)
 	{
@@ -360,103 +360,37 @@ void() barrel_explode =
 	corpse.avelocity_x = 260 + random() * 260;	// pitch: end over end
 	corpse.avelocity_y = 60 + random() * 120;	// yaw: slow drift only
 	corpse.avelocity_z = 200 + random() * 240;	// roll: also end over end
-	corpse.think = coil_debris_fly;
-	corpse.cnt = 0;						// r261: bounces so far
-	/* r283d: with the vertical pop the can needs longer in the air before it
-	 * bursts, or it detonates on the way up. */
-	corpse.attack_finished = time + 0.55 + random() * 0.5;
+	/* r284: health doubles as the "blast has gone off" flag on the body, and
+	 * the fuse is what staggers a chain instead of popping the whole row. */
+	corpse.health = 0;
+	corpse.coil_blast = time + 0.05 + random() * 0.12;
+	corpse.attack_finished = time + 6;	// hard cap if it never settles
+	corpse.think = coil_body_think;
 	corpse.nextthink = time + 0.02;
 
 	if (!deathmatch)
 		remove (self);
 };
 
-/* r260: per-frame ballistic step. Gravity is integrated by hand (800 u/s^2),
- * the move is swept with a traceline so the debris can never end up inside a
- * wall, and the burst happens at the impact point. A 0.25-0.55 s fuse keeps
- * the r256 chain readable: A pops -> B is launched -> B bursts in mid air.
- * r261 (user: "ricochet"): a wall hit now reflects the velocity about the
- * surface normal at 55% speed instead of detonating; the canister only bursts
- * on the ground or when the fuse runs out. */
-void() coil_debris_fly =
-{
-	local vector	step;
-	local float		dt, dot;
-
-	dt = 0.02;
-
-	self.velocity_z = self.velocity_z - 800 * dt;
-	step = self.velocity * dt;
-
-	traceline (self.origin, self.origin + step, FALSE, self);
-	if (trace_fraction < 1)
-	{
-		/* Back one unit out along the normal before doing anything else:
-		 * leaving the origin exactly on the face makes the next trace start
-		 * inside the brush, which is the startsolid trap r260 was written to
-		 * avoid. */
-		setorigin (self, trace_endpos + trace_plane_normal * 1);
-
-		if (trace_plane_normal_z > 0.7 || self.cnt >= 3)
-		{
-			self.think = coil_debris_detonate;
-			self.nextthink = time;
-			return;
-		}
-
-		dot = self.velocity_x * trace_plane_normal_x
-			+ self.velocity_y * trace_plane_normal_y
-			+ self.velocity_z * trace_plane_normal_z;
-		/* r262 (user: "how come they dont fly or spin as much now"): the
-		 * 0.55 restitution plus the floor-equals-detonate rule killed the
-		 * flight almost immediately. Bounce off floors as well, and keep
-		 * more energy, so a coil skips across the ground before it bursts. */
-		self.velocity = (self.velocity - trace_plane_normal * (2 * dot)) * 0.72;
-		if (trace_plane_normal_z > 0.7)
-			self.velocity_z = self.velocity_z + 70;	// hop instead of scrape
-		else
-			self.velocity_z = self.velocity_z + 40;
-		self.cnt = self.cnt + 1;
-		self.nextthink = time + 0.02;
-		return;
-	}
-
-	setorigin (self, self.origin + step);
-	/* r262: tumble on all three axes -- a single slow yaw read as sliding. */
-	/* r283: spin at the rates this can was launched with, so the tumble is
-	 * different every time instead of the same 150/320/90 every can. */
-	self.angles_x = self.angles_x + self.avelocity_x * dt;
-	self.angles_y = self.angles_y + self.avelocity_y * dt;
-	self.angles_z = self.angles_z + self.avelocity_z * dt;
-
-	if (time >= self.attack_finished)
-	{
-		self.think = coil_debris_detonate;
-		self.nextthink = time;
-		return;
-	}
-	self.nextthink = time + 0.02;
-};
-
-void() coil_debris_detonate =
+/* r284 (user: "im okay with a fuse. and also trying bounce again"): the blast
+ * happens where the can died, on a short per-can fuse, and the body flies on
+ * afterwards -- Halo's coil bursts and the can itself sails away. The fuse also
+ * staggers a chain: A bursts, B bursts a tenth of a second later, instead of
+ * the whole row popping on one frame (what r256 was written to stop).
+ *
+ * The flight is the engine's own MOVETYPE_BOUNCE this time: SV_Physics_Toss
+ * gives it gravity, a 1.5 backoff (about half the speed back off a surface),
+ * avelocity spin and a natural stop once it comes down slower than 60 u/s.
+ * r260 abandoned engine physics because a debris box that spawns already inside
+ * geometry can never be pushed out -- this body is the coil that was resting on
+ * the floor and is launched upward, so it starts in free space. */
+void() coil_blast_now =
 {
 	local entity head;
 	local vector blastdir;
 
-	/* r268 (user: "fusion coils need bigger blast radius & damage (and
-	 * therefore blast effect)"): the canister was a 160/200 pop that only
-	 * killed inside 120 units. 200 damage over a 280 radius is lethal within
-	 * 200 units (T_RadiusDamage subtracts 0.5*distance) and still bites at the
-	 * edge, so a coil is worth shooting next to someone again.
-	 * The blast point is lifted out of the surface it landed on first: a
-	 * detonation traced from a point inside the floor face starts solid and
-	 * CanDamage then throws the whole splash away (the r267 rocket trap). */
 	self.origin = self.origin + '0 0 8';
-	/* r283b (user: "the other got triggered by the first one, and followed its
-	 * path"): a chained can was thrown away from whoever fired the original
-	 * shot, so the whole chain flew one way. A blast pushes things away from
-	 * ITSELF -- tag everything in range with that radial direction and
-	 * barrel_explode will use it. */
+
 	head = findradius (self.origin, 280);
 	while (head)
 	{
@@ -469,30 +403,47 @@ void() coil_debris_detonate =
 		}
 		head = head.chain;
 	}
+
 	T_RadiusDamage (self, self.enemy, 200, 280, self, MOD_EXPLOBOX);
-	// r219 (user: "I like fire bc its a yellow coil not blue"): keep the fire
-	// look, but TE_explosion also asked the client for the stock 1024-particle
-	// fireball (5 s lifetime) + a 350-radius dlight on top of the sprite. Call
-	// the sprite and sound directly: same explosion, no wall of particles, and
-	// chain-reacting coils stay readable (and cheap on Vita).
-	/* r246 (user: "the fusion coils are yellow green and should explode
-	 * yellow. not related to plasma weapon at all"): r244 wrongly swapped
-	 * this to CreatePlasmaExplosion. Reverted to the fire explosion -- this
-	 * is the r219 decision too ("I like fire bc its a yellow coil"). */
+
+	/* r219/r246: the yellow fire sprite, three of them for the r268 blast. */
 	CreateExplosion (self.origin + '0 0 32');
-	/* r268: the fireball has to match the bigger blast. Two more sprites
-	 * offset around the core read as one wide burst at no real cost (still
-	 * three s_explod sprites, no 1024-particle TE_EXPLOSION -- the r219 rule
-	 * that keeps chain reactions readable and cheap on the Vita). */
 	CreateExplosion (self.origin + '26 0 46');
 	CreateExplosion (self.origin + '-22 20 18');
+};
 
-	/* r258: this entity is the flying corpse, not the prop -- the husk
-	 * handles the respawn, so the debris simply goes away. */
+void() coil_body_gone =
+{
 	remove (self);
 };
 
+void() coil_body_think =
+{
+	self.nextthink = time + 0.1;
+	self.think = coil_body_think;
 
+	if (!self.health && time >= self.coil_blast)
+	{
+		self.health = 1;
+		coil_blast_now ();
+		return;
+	}
+
+	/* Settled: the engine zeroes velocity and sets FL_ONGROUND when a bounce
+	 * comes down slower than 60 u/s. Rest scorched for a moment, then go. */
+	if (self.health && (self.flags & FL_ONGROUND) && vlen (self.velocity) < 1)
+	{
+		self.think = coil_body_gone;
+		self.nextthink = time + 1.5;
+		return;
+	}
+
+	if (time >= self.attack_finished)
+	{
+		self.think = coil_body_gone;
+		self.nextthink = time;
+	}
+};
 
 /*QUAKED misc_explobox (0 .5 .8) (0 0 0) (32 32 64)
 TESTING THING
