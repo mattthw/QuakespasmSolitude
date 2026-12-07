@@ -1295,6 +1295,20 @@ void R_DrawAliasModel (entity_t *e)
 				}
 			}
 
+			if (r_muzzle_debug.value)
+			{
+				static char	last[64];
+				const char	*nm = e->model->name;
+
+				if (strcmp (last, nm))
+				{
+					Q_strncpy (last, nm, sizeof (last));
+					Con_Printf ("DBG muzzle %s vert %d slot %d pose1 %d numverts %d vbo %d\n",
+						nm, r_muzzle_marker_vert, tv ? j : -1,
+						lerpdata.pose1, paliashdr->numverts, paliashdr->numverts_vbo);
+				}
+			}
+
 			if (tv)
 			{
 				/* r273h (user: "some of the dots are kind of inside the muzzle.
@@ -1305,8 +1319,15 @@ void R_DrawAliasModel (entity_t *e)
 				 * inside a barrel mouth disappeared. */
 				int	k;
 
+				extern float	r_muzzle_marker_off[3];
+
+				/* r273i (user: "pistol is still inside the nozzle"): a rim
+				 * vertex sits inside the tube, so the table's nudge pushes the
+				 * mark out of the mouth. The matrix scales by paliashdr->scale,
+				 * so the nudge is divided by it to stay in world units. */
 				for (k = 0; k < 3; k++)
-					muzzle_cross_v[k] = tv->v[k];
+					muzzle_cross_v[k] = tv->v[k] + (paliashdr->scale[k] != 0.0f
+						? r_muzzle_marker_off[k] / paliashdr->scale[k] : 0.0f);
 				for (k = 0; k < 3; k++)
 					muzzle_cross_arm[k] = (paliashdr->scale[k] != 0.0f)
 						? (4.0f / paliashdr->scale[k]) : 4.0f;	/* 4 world units, in raw space */

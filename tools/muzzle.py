@@ -92,6 +92,15 @@ class Model:
             off += 16
             self.triangles.append((facesfront, a, b, c))
 
+        # r273i: the alias loader builds its vertex buffer from the
+        # triangles, so a vertex no triangle references has no mesh slot and
+        # the engine cannot draw at it. Ranking those is a trap -- it is how
+        # the needler and the plasma rifle ended up pointing at the muzzle
+        # vertices that had no geometry behind them.
+        self.used = set()
+        for _tri in self.triangles:
+            self.used.update(_tri[-3:])
+
         # Frames: bboxmin[3], bboxmax[3], name[16], then numverts * trivertx_t.
         self.frames = []       # list of (name, [(x, y, z), ...])
         for _ in range(numframes):
@@ -120,12 +129,17 @@ def fmt_vec(v):
 
 
 def cmd_list(m, args):
-    axis = {"x": 0, "y": 1, "z": 2}[args.axis]
+    # A leading '-' ranks from the other end: some viewmodels (the rocket
+    # launcher) are modelled facing -x, so their nozzle is the minimum.
+    sign = -1.0 if args.axis.startswith("-") else 1.0
+    axis = {"x": 0, "y": 1, "z": 2}[args.axis.lstrip("-")]
     # Frontmost in the rest frame: highest +x for a Quake viewmodel.
-    ranked = sorted(range(m.numverts), key=lambda v: -m.pos(0, v)[axis])
-    print("%s: %d verts, %d tris, %d frames, skin %dx%d" %
-          (m.path, m.numverts, m.numtris, m.numframes, m.skinwidth, m.skinheight))
-    print("ranked by +%s in frame 0 (%r); model space, x = forward\n" %
+    pool = range(m.numverts) if args.all else sorted(m.used)
+    ranked = sorted(pool, key=lambda v: -sign * m.pos(0, v)[axis])
+    print("%s: %d verts, %d tris, %d frames, skin %dx%d, %d referenced" %
+          (m.path, m.numverts, m.numtris, m.numframes, m.skinwidth,
+           m.skinheight, len(m.used)))
+    print("ranked by %s in frame 0 (%r); model space, x = forward\n" %
           (args.axis, m.frames[0][0]))
     print("vert   frame0            min-x over frames   max-x over frames")
     for v in ranked[:args.top]:
@@ -162,7 +176,10 @@ def main():
     p = sub.add_parser("list", help="rank vertices by frontness")
     p.add_argument("model")
     p.add_argument("--top", type=int, default=12)
-    p.add_argument("--axis", default="x", choices=("x", "y", "z"))
+    p.add_argument("--all", action="store_true",
+                   help="include vertices no triangle references")
+    p.add_argument("--axis", default="x",
+                   choices=("x", "y", "z", "-x", "-y", "-z"))
     p.set_defaults(func=cmd_list)
 
     p = sub.add_parser("frames", help="dump one vertex across every frame")

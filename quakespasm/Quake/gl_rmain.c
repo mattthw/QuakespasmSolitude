@@ -74,6 +74,7 @@ cvar_t	r_muzzle_pos = {"r_muzzle_pos","36.26 -7.44 -10.90",CVAR_NONE};
  * r_muzzle_pos above -- so the dot rides the barrel through recoil. -1 keeps
  * the old fixed point. */
 cvar_t	r_muzzle_vert = {"r_muzzle_vert","-1",CVAR_NONE};
+cvar_t	r_muzzle_off = {"r_muzzle_off","",CVAR_NONE};	// r273i: "x y z" overrides the table nudge
 cvar_t	r_speeds = {"r_speeds","0",CVAR_NONE};
 cvar_t	r_pos = {"r_pos","0",CVAR_NONE};
 cvar_t	r_fullbright = {"r_fullbright","0",CVAR_NONE};
@@ -997,37 +998,52 @@ R_DrawViewModel -- johnfitz -- gutted
  * per viewmodel. tools/muzzle.py's `list` prints the frontmost vertex of any
  * viewmodel, so this table is just the answers it gave. r_muzzle_vert still
  * overrides it for experimenting. */
-static int R_MuzzleVertexForModel (const char *name)
+typedef struct
+{
+	const char	*model;
+	int			vert;
+	float		off[3];		/* model space, world units: out of the mouth */
+} muzzle_entry_t;
+
+static const muzzle_entry_t muzzle_table[] =
 {
 	/* r273g (user: "rocket launcher is by hands, pistol is by the ironsight,
-	 * sniper I dont see it"): the table only had two guns, so every other
-	 * weapon either fell back to r_muzzle_vert -- one index that means a
-	 * different place on each mesh -- or drew nothing. These are the
-	 * frontmost rim vertices from `tools/muzzle.py list`, which are the
-	 * seam duplicates ringing the barrel mouth. */
-	static const struct { const char *model; int vert; } table[] =
-	{
-		{ "v_shot",	543 },	/* pistol */
-		{ "v_shot2",	858 },	/* wide buckshot */
-		{ "v_shotgun",	858 },
-		{ "v_rocket",	864 },	/* tube rim, ring 864-887 at x=227 */
-		{ "v_uzi",	875 },
-		{ "v_sniper",	528 },
-		{ "v_plpist",	863 },
-		{ "v_needle",	908 },	/* barrel-mouth ring, verts 903-910 */
-		{ "v_plrifle",	703 },
-		{ "v_nail",	689 },
-		{ "v_ar2",	689 },	/* same mesh as v_nail */
-		{ "v_skull",	455 },
-		{ "v_br",	 77 },
-		{ "v_sword",	262 },
-		{ NULL,		  0 }
-	};
-	const char *base, *dot;
-	int	i, len;
+	 * sniper I dont see it"): these are rim vertices from
+	 * `tools/muzzle.py list`, the seam duplicates that ring a barrel mouth.
+	 * r273i (user: "rocket is backwards. the nozzle was identified as the
+	 * butt"): v_rocket is modelled facing -x, so its mouth is the MINIMUM x
+	 * end (ring 713-748 at x=38), not the maximum. Use `--axis=-x` on that
+	 * model. The off[] column pushes the mark out of the tube, because a rim
+	 * vertex sits inside it ("pistol is still inside the nozzle").
+	 * r273j (user: "needler has none?"): the loader builds its vertex
+	 * buffer from the triangles, so a vertex no triangle references has no
+	 * mesh slot and nothing can be drawn there. The needler's 903-910 and
+	 * the plasma rifle's 695-705 are exactly those decoys. `tools/muzzle.py
+	 * list` now ranks referenced vertices only. */
+	{ "v_shot",	543, { 4, 0, 0 } },	/* pistol: rim is just inside the tube */
+	{ "v_shot2",	869, { 4, 0, 0 } },	/* wide buckshot */
+	{ "v_shotgun",	869, { 4, 0, 0 } },
+	{ "v_rocket",	713, { -4, 0, 0 } },	/* mouth is at -x on this model */
+	{ "v_uzi",	474, { 4, 0, 0 } },
+	{ "v_sniper",	528, { 4, 0, 0 } },
+	{ "v_plpist",	818, { 4, 0, 0 } },
+	{ "v_needle",	914, { 4, 0, 0 } },	/* 903-910 are unreferenced decoys */
+	{ "v_plrifle",	502, { 4, 0, 0 } },
+	{ "v_nail",	689, { 4, 0, 0 } },
+	{ "v_ar2",	689, { 4, 0, 0 } },	/* same mesh as v_nail */
+	{ "v_skull",	455, { 0, 0, 0 } },
+	{ "v_br",	 77, { 0, 0, 0 } },
+	{ "v_sword",	262, { 0, 0, 0 } },
+	{ NULL,		  0, { 0, 0, 0 } }
+};
+
+static const muzzle_entry_t *R_MuzzleEntry (const char *name)
+{
+	const char	*base, *dot;
+	int			i, len;
 
 	if (!name)
-		return -1;
+		return NULL;
 
 	/* Compare the file stem exactly. q_strcasestr would let "v_shot" match
 	 * "v_shotgun" and "v_nail" match "v_nailgun". */
@@ -1036,11 +1052,12 @@ static int R_MuzzleVertexForModel (const char *name)
 	dot = strrchr (base, '.');
 	len = dot ? (int)(dot - base) : (int)strlen (base);
 
-	for (i = 0; table[i].model; i++)
-		if ((int)strlen (table[i].model) == len && !q_strncasecmp (base, table[i].model, len))
-			return table[i].vert;
+	for (i = 0; muzzle_table[i].model; i++)
+		if ((int)strlen (muzzle_table[i].model) == len &&
+		    !q_strncasecmp (base, muzzle_table[i].model, len))
+			return &muzzle_table[i];
 
-	return -1;
+	return NULL;
 }
 
 /* r273e (user sent three screenshots: the dot sat beside the gun on every
@@ -1050,21 +1067,36 @@ static int R_MuzzleVertexForModel (const char *name)
  * all -- it only says WHICH vertex to mark, and r_alias.c reads that vertex
  * out of the very pose it is drawing, inside the model's own matrix. */
 int	r_muzzle_marker_vert = -1;
+float	r_muzzle_marker_off[3];		/* r273i: model space, world units */
 
 static int R_MuzzleVertexFor (entity_t *e)
 {
-	aliashdr_t	*hdr;
-	int		vert;
+	aliashdr_t		*hdr;
+	const muzzle_entry_t	*ent;
+	int			vert;
 
 	if (!e || !e->model || !e->model->cache.data)
 		return -1;
 
 	hdr = (aliashdr_t *) e->model->cache.data;
+	ent = R_MuzzleEntry (e->model->name);
+
 	vert = (int) r_muzzle_vert.value;
-	if (vert < 0)
-		vert = R_MuzzleVertexForModel (e->model->name);
+	if (vert < 0 && ent)
+		vert = ent->vert;
 	if (vert < 0 || vert >= hdr->numverts)
 		return -1;
+
+	/* r273i: r_muzzle_off wins while measuring, so a gun can be dialled in
+	 * live from the console instead of rebuilding for every guess. */
+	if (sscanf (r_muzzle_off.string, "%f %f %f",
+			&r_muzzle_marker_off[0], &r_muzzle_marker_off[1], &r_muzzle_marker_off[2]) != 3)
+	{
+		if (ent)
+			VectorCopy (ent->off, r_muzzle_marker_off);
+		else
+			r_muzzle_marker_off[0] = r_muzzle_marker_off[1] = r_muzzle_marker_off[2] = 0.0f;
+	}
 
 	return vert;
 }
