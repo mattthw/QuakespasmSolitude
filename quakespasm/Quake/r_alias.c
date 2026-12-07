@@ -1213,6 +1213,12 @@ void R_SetupAliasLighting (entity_t	*e)
 R_DrawAliasModel -- johnfitz -- almost completely rewritten
 =================
 */
+/* r273h: the muzzle cross, filled in during the pose lookup and drawn after
+ * the surfaces so it is never hidden by the model itself. */
+static qboolean	muzzle_cross_draw = false;
+static float	muzzle_cross_v[3];
+static float	muzzle_cross_arm[3];
+
 void R_DrawAliasModel (entity_t *e)
 {
 	aliasglsl_t *glsl;
@@ -1291,17 +1297,20 @@ void R_DrawAliasModel (entity_t *e)
 
 			if (tv)
 			{
-				glDisable (GL_TEXTURE_2D);
-				glDisable (GL_ALPHA_TEST);
-				glPointSize (8.0f);
-				glColor3f (1.0f, 0.0f, 1.0f);
-				glBegin (GL_POINTS);
-				glVertex3f (tv->v[0], tv->v[1], tv->v[2]);
-				glEnd ();
-				glPointSize (1.0f);
-				glColor3f (1.0f, 1.0f, 1.0f);
-				glEnable (GL_ALPHA_TEST);
-				glEnable (GL_TEXTURE_2D);
+				/* r273h (user: "some of the dots are kind of inside the muzzle.
+				 * what if you made them a cross to better identify the location
+				 * even if inside like a 3d +"): remember the spot here, but draw
+				 * it at the very end of the model, after the surfaces -- a mark
+				 * drawn before them is simply painted over, which is why a dot
+				 * inside a barrel mouth disappeared. */
+				int	k;
+
+				for (k = 0; k < 3; k++)
+					muzzle_cross_v[k] = tv->v[k];
+				for (k = 0; k < 3; k++)
+					muzzle_cross_arm[k] = (paliashdr->scale[k] != 0.0f)
+						? (4.0f / paliashdr->scale[k]) : 4.0f;	/* 4 world units, in raw space */
+				muzzle_cross_draw = true;
 			}
 		}
 	}
@@ -1561,6 +1570,39 @@ cleanup:
 	glColor3f(1,1,1);
 	if (e->eflags & EFLAGS_VIEWMODEL)
 		glDepthRange (0, 1);
+
+	/* r273h: a 3d "+" through the muzzle vertex -- three arms of 4 world units,
+	 * drawn last with the depth test off so it still reads when the point sits
+	 * inside the barrel. */
+	if (muzzle_cross_draw)
+	{
+		int	k;
+
+		glDisable (GL_TEXTURE_2D);
+		glDisable (GL_ALPHA_TEST);
+		glDisable (GL_DEPTH_TEST);
+		glLineWidth (2.0f);
+		glColor3f (1.0f, 0.0f, 1.0f);
+		glBegin (GL_LINES);
+		for (k = 0; k < 3; k++)
+		{
+			float	a = muzzle_cross_arm[k];
+
+			glVertex3f (muzzle_cross_v[0] - (k == 0 ? a : 0.0f),
+			            muzzle_cross_v[1] - (k == 1 ? a : 0.0f),
+			            muzzle_cross_v[2] - (k == 2 ? a : 0.0f));
+			glVertex3f (muzzle_cross_v[0] + (k == 0 ? a : 0.0f),
+			            muzzle_cross_v[1] + (k == 1 ? a : 0.0f),
+			            muzzle_cross_v[2] + (k == 2 ? a : 0.0f));
+		}
+		glEnd ();
+		glLineWidth (1.0f);
+		glColor3f (1.0f, 1.0f, 1.0f);
+		glEnable (GL_DEPTH_TEST);
+		glEnable (GL_TEXTURE_2D);
+		muzzle_cross_draw = false;
+	}
+
 	glPopMatrix ();
 }
 

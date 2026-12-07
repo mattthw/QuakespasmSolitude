@@ -999,13 +999,46 @@ R_DrawViewModel -- johnfitz -- gutted
  * overrides it for experimenting. */
 static int R_MuzzleVertexForModel (const char *name)
 {
+	/* r273g (user: "rocket launcher is by hands, pistol is by the ironsight,
+	 * sniper I dont see it"): the table only had two guns, so every other
+	 * weapon either fell back to r_muzzle_vert -- one index that means a
+	 * different place on each mesh -- or drew nothing. These are the
+	 * frontmost rim vertices from `tools/muzzle.py list`, which are the
+	 * seam duplicates ringing the barrel mouth. */
+	static const struct { const char *model; int vert; } table[] =
+	{
+		{ "v_shot",	543 },	/* pistol */
+		{ "v_shot2",	858 },	/* wide buckshot */
+		{ "v_shotgun",	858 },
+		{ "v_rocket",	864 },	/* tube rim, ring 864-887 at x=227 */
+		{ "v_uzi",	875 },
+		{ "v_sniper",	528 },
+		{ "v_plpist",	863 },
+		{ "v_needle",	908 },	/* barrel-mouth ring, verts 903-910 */
+		{ "v_plrifle",	703 },
+		{ "v_nail",	689 },
+		{ "v_ar2",	689 },	/* same mesh as v_nail */
+		{ "v_skull",	455 },
+		{ "v_br",	 77 },
+		{ "v_sword",	262 },
+		{ NULL,		  0 }
+	};
+	const char *base, *dot;
+	int	i, len;
+
 	if (!name)
 		return -1;
 
-	if (q_strcasestr (name, "v_needle"))
-		return 908;	/* barrel-mouth ring, verts 903-910 */
-	if (q_strcasestr (name, "v_plrifle"))
-		return 703;
+	/* Compare the file stem exactly. q_strcasestr would let "v_shot" match
+	 * "v_shotgun" and "v_nail" match "v_nailgun". */
+	base = strrchr (name, '/');
+	base = base ? base + 1 : name;
+	dot = strrchr (base, '.');
+	len = dot ? (int)(dot - base) : (int)strlen (base);
+
+	for (i = 0; table[i].model; i++)
+		if ((int)strlen (table[i].model) == len && !q_strncasecmp (base, table[i].model, len))
+			return table[i].vert;
 
 	return -1;
 }
