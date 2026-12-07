@@ -1278,7 +1278,12 @@ void() Plasma_Tick =
 		 * The sample is one second long and ends on an arming ping, so it
 		 * finishes right as the overcharge becomes available. CHAN_WEAPON
 		 * means the release/fire sound replaces it naturally. */
-		if (self.charge_pp == 0)
+		/* r291 (user: "when I charge for <1s its high pitched sound of charge but
+		 * I feel I didnt charge hardly at all so shouldnt get sound"): the whine
+		 * used to start on the first frame of the hold, so a tap that was never
+		 * going to be a charged shot still paid for it. It starts only once the
+		 * hold is worth something -- the same 0.25 s floor W_FirePPCharge uses. */
+		if (self.charge_pp < 0.25 && self.charge_pp + dt >= 0.25)
 			sound (self, CHAN_WEAPON, "weapons/plasma_charge.wav", 1, ATTN_NORM);
 		self.charge_pp = self.charge_pp + dt;
 		if (self.charge_pp > 1.0)
@@ -1498,7 +1503,7 @@ void( float w_heat ) W_FirePPistol =
 	 * sprite. its so low quality and ugly"): plasma.mdl is ten vertices and
 	 * sixteen triangles, which reads as a blob at any distance. The 54x54
 	 * plasma sprite was sitting unused in progs/ the whole time. */
-	plasma.scale = 0.55;
+	plasma.scale = 0.40;	/* r291: the new bolt is 128x128 */
 	W_FireGlow();
 	
 	setsize (plasma, '0 0 0', '0 0 0');
@@ -1562,7 +1567,7 @@ void(float charge) W_FirePPCharge =
 	setmodel (plasma, "progs/plasma.spr");
 	/* r290 (user: "and it doesnt change when you charge"): the bolt grows with
 	 * the hold, so a full overcharge is visibly a different shot from a tap. */
-	plasma.scale = 0.55 + 0.80 * power;
+	plasma.scale = 0.40 + 0.80 * power;
 	setsize (plasma, '0 0 0', '0 0 0');
 	setorigin (plasma, ((self.origin + (v_forward * 8)) + '0 0 16'));
 	W_FireGlow();
