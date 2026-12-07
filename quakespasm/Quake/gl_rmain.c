@@ -1034,7 +1034,7 @@ static const muzzle_entry_t muzzle_table[] =
 	{ "v_uzi",	474, { 2, -2, -1.7 } },
 	{ "v_sniper",	524, { 2, -2, -4 } },
 	{ "v_plpist",	829, { 2, -3.4, -2 } },
-	{ "v_needle",	914, { 2, 0, 0 } },	/* 903-910 are unreferenced decoys */
+	{ "v_needle",	442, { 2, 0, 0 } },	/* 914 is a spike that swings x 140..241 */
 	{ "v_plrifle",	502, { 2, 0, 0 } },
 	{ "v_nail",	683, { 2, -0.3, 2.2 } },
 	{ "v_ar2",	683, { 2, -0.3, 2.2 } },	/* same mesh as v_nail */
