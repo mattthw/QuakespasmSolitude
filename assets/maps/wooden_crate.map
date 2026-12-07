@@ -16,14 +16,14 @@
 "wad" "../../assets/textures/wads/solitude128quake.wad;../../assets/textures/wads/solitude256quake.wad;../../assets/textures/wads/kurok.wad;../../assets/textures/wads/makkon-subset.wad;../../assets/textures/wads/bloodgulch2.wad;../../assets/textures/wads/solitude.wad"
 "_tb_mod" "solitude"
 "_tb_def" "external:assets/models/QuakespasmSolitude.fgd"
-"_minlight" "60"
+"_minlight" "200"
 // brush 0
 {
-( 16 -16 -0 ) ( 16 -16 32 ) ( 16 16 -0 ) crate 0 0 0 0.25 0.25
-( -16 16 -0 ) ( -16 16 32 ) ( -16 -16 -0 ) crate 0 0 0 0.25 0.25
-( 16 16 -0 ) ( 16 16 32 ) ( -16 16 -0 ) crate 0 0 0 0.25 0.25
-( -16 -16 -0 ) ( -16 -16 32 ) ( 16 -16 -0 ) crate 0 0 0 0.25 0.25
-( -16 -16 32 ) ( -16 16 32 ) ( 16 -16 32 ) crate 0 0 0 0.25 0.25
-( -16 -16 0 ) ( 16 -16 0 ) ( -16 16 0 ) crate 0 0 0 0.25 0.25
+( 16 -16 -0 ) ( 16 -16 32 ) ( 16 16 -0 ) crate 64 128 0 0.25 0.25
+( -16 16 -0 ) ( -16 16 32 ) ( -16 -16 -0 ) crate 64 128 0 0.25 0.25
+( 16 16 -0 ) ( 16 16 32 ) ( -16 16 -0 ) crate 64 128 0 0.25 0.25
+( -16 -16 -0 ) ( -16 -16 32 ) ( 16 -16 -0 ) crate 64 128 0 0.25 0.25
+( -16 -16 32 ) ( -16 16 32 ) ( 16 -16 32 ) crate 64 64 0 0.25 0.25
+( -16 -16 0 ) ( 16 -16 0 ) ( -16 16 0 ) crate 64 64 0 0.25 0.25
 }
 }

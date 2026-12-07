@@ -776,7 +776,12 @@ void() wooden_crate =
 	precache_model2 ("maps/b_woodcrate.bsp");
 	setmodel (self, "maps/b_woodcrate.bsp");
 	setsize (self, '-16 -16 0', '16 16 32');
-	self.movetype = MOVETYPE_NONE;
+	/* r289 (user: "after I jump onto them im slow"): MOVETYPE_NONE made the
+	 * crate a box the player's own hull sits flush against -- top and side
+	 * planes coplanar with the player box -- and every step re-clipped
+	 * against them. MOVETYPE_PUSH is what Quake uses for solid things you
+	 * stand on (the brush path below already used it). */
+	self.movetype = MOVETYPE_PUSH;
 	self.solid = SOLID_BBOX;
 };
 
