@@ -1504,7 +1504,7 @@ void( float w_heat ) W_FirePPistol =
 	 * sprite. its so low quality and ugly"): plasma.mdl is ten vertices and
 	 * sixteen triangles, which reads as a blob at any distance. The 54x54
 	 * plasma sprite was sitting unused in progs/ the whole time. */
-	plasma.scale = 0.40;	/* r291: the new bolt is 128x128 */
+	plasma.scale = 0.26;	/* r291/r292b (user: "both the charged shot and normal shot should be smaller") */
 	W_FireGlow();
 	
 	setsize (plasma, '0 0 0', '0 0 0');
@@ -1568,7 +1568,7 @@ void(float charge) W_FirePPCharge =
 	setmodel (plasma, "progs/plasma.spr");
 	/* r290 (user: "and it doesnt change when you charge"): the bolt grows with
 	 * the hold, so a full overcharge is visibly a different shot from a tap. */
-	plasma.scale = 0.40 + 0.80 * power;
+	plasma.scale = 0.26 + 0.44 * power;
 	setsize (plasma, '0 0 0', '0 0 0');
 	setorigin (plasma, ((self.origin + (v_forward * 8)) + '0 0 16'));
 	W_FireGlow();
