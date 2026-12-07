@@ -2630,6 +2630,14 @@ BOOL(float wep) W_HasAmmo =
 
 void() W_UpdateWeapon =
 {
+	/* r278 (user: "once you figure out which weapon is pistol vs shotgun,
+	 * add comments to the code please lmao"): the viewmodel filenames do
+	 * NOT describe the weapon. Solitude inherited Quake's v_shot.mdl for
+	 * the MAGNUM (WEAPON_PISTOL) and put the SHOTGUN on v_shot2.mdl, so
+	 * "shot" here means pistol and "shot2" means shotgun. v_shotgun.mdl
+	 * is precached but never assigned to a weaponmodel. The engine-side
+	 * muzzle table in quakespasm/Quake/gl_rmain.c is keyed on these same
+	 * filenames, so keep the two in step. */
 	player_run ();          // get out of any weapon firing states
 
 	self.items = self.items - ( self.items & (IT_SHELLS | IT_NAILS | IT_ROCKETS | IT_CELLS) );

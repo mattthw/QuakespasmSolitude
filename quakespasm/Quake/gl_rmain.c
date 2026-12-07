@@ -1030,20 +1030,31 @@ static const muzzle_entry_t muzzle_table[] =
 	 * exactly on the chosen ring vertex with a small push along the barrel
 	 * (+x) and nothing else; r_muzzle_off still overrides it live.
 	 * The rocket is the +x annulus (two concentric rings = a tube mouth). */
-	{ "v_shot",	564, { 5, 0, 0 } },	/* pistol */
-	{ "v_shot2",	814, { 2, 0, 0 } },	/* wide buckshot */
-	{ "v_shotgun",	823, { 2, 0, 0 } },
-	{ "v_rocket",	866, { 6, 0, 0 } },	/* bore is the +x annulus */
-	{ "v_uzi",	474, { 2, 0, 0 } },
-	{ "v_sniper",	524, { 2, 0, 0 } },
-	{ "v_plpist",	829, { 5, 0, 0 } },
-	{ "v_needle",	442, { 2, 0, 0 } },	/* 914 is a spike that swings x 140..241 */
-	{ "v_plrifle",	502, { 2, 0, 0 } },
-	{ "v_nail",	683, { 2, 0, 0 } },
-	{ "v_ar2",	683, { 2, 0, 0 } },	/* same mesh as v_nail */
-	{ "v_skull",	455, { 0, 0, 0 } },
-	{ "v_br",	 88, { 0, 0, 0 } },
-	{ "v_sword",	272, { 0, 0, 0 } },
+	/* r278 (user: "once you figure out which weapon is pistol vs shotgun,
+	 * add comments to the code please lmao"): the model names lie. Solitude
+	 * keeps Quake's v_shot.mdl for the MAGNUM and wears the shotgun on
+	 * v_shot2.mdl, so "shot" in a filename means pistol here and "shot2"
+	 * means shotgun. The mapping is authoritative in qcc-src/weapons.qc
+	 * W_UpdateWeapon: WEAPON_PISTOL -> v_shot.mdl (the Magnum),
+	 * WEAPON_SHOT -> v_shot2.mdl (the shotgun), WEAPON_AR -> v_nail.mdl
+	 * (the Assault Rifle). v_shotgun.mdl is only precached and never
+	 * assigned to a weaponmodel, so its row is kept harmless rather than
+	 * deleted; if a gun ever fails to draw a mark, check the model name in
+	 * the `DBG muzzle progs/...` console line before touching this table. */
+	{ "v_shot",	564, { 5, 0, 0 } },	/* MAGNUM  (WEAPON_PISTOL) */
+	{ "v_shot2",	814, { 2, 0, 0 } },	/* SHOTGUN (WEAPON_SHOT) -- "shot2", not "shotgun" */
+	{ "v_shotgun",	823, { 2, 0, 0 } },	/* precached only, never a player viewmodel */
+	{ "v_rocket",	866, { 6, 0, 0 } },	/* ROCKET LAUNCHER, bore is the +x annulus */
+	{ "v_uzi",	474, { 2, 0, 0 } },	/* SMG */
+	{ "v_sniper",	524, { 2, 0, 0 } },	/* SNIPER RIFLE */
+	{ "v_plpist",	829, { 5, 0, 0 } },	/* PLASMA PISTOL (covenant, no powder flash) */
+	{ "v_needle",	442, { 2, 0, 0 } },	/* NEEDLER -- 914 is a spike that swings x 140..241 */
+	{ "v_plrifle",	502, { 2, 0, 0 } },	/* PLASMA RIFLE */
+	{ "v_nail",	683, { 2, 0, 0 } },	/* ASSAULT RIFLE (WEAPON_AR) */
+	{ "v_ar2",	683, { 2, 0, 0 } },	/* same mesh as v_nail, alternate name */
+	{ "v_skull",	455, { 0, 0, 0 } },	/* SKULL */
+	{ "v_br",	 88, { 0, 0, 0 } },	/* BATTLE RIFLE */
+	{ "v_sword",	272, { 0, 0, 0 } },	/* ENERGY SWORD */
 	{ NULL,		  0, { 0, 0, 0 } }
 };
 
