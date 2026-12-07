@@ -1277,20 +1277,51 @@ void R_DrawAliasModel (entity_t *e)
 	{
 		extern int	r_muzzle_marker_vert;
 
-		if (r_muzzle_marker_vert >= 0 && r_muzzle_marker_vert < paliashdr->numverts &&
+		extern int	r_muzzle_marker_dyn;
+
+		if ((r_muzzle_marker_dyn || (r_muzzle_marker_vert >= 0 && r_muzzle_marker_vert < paliashdr->numverts)) &&
 		    paliashdr->poseverttype == PV_QUAKE1 && paliashdr->numverts_vbo > 0 &&
 		    lerpdata.pose1 >= 0 && lerpdata.pose1 < paliashdr->nummorphposes)
 		{
 			aliasmesh_t	*desc = (aliasmesh_t *)((byte *)paliashdr + paliashdr->meshdesc);
 			trivertx_t	*verts = (trivertx_t *)((byte *)paliashdr + paliashdr->vertexes);
-			trivertx_t	*tv = NULL;
+			trivertx_t	*tv = NULL, *tv2 = NULL;
 			int			j;
 
+			/* r281: on a model whose frames translate the whole mesh the
+			 * forward-most vertex changes from pose to pose, so mark the extreme
+			 * of the pose actually being drawn instead of a stored index. */
+			if (r_muzzle_marker_dyn)
+			{
+				float	bestx = (r_muzzle_marker_dyn > 0) ? -1e9f : 1e9f;
+				int	bestj = -1;
+
+				for (j = 0; j < paliashdr->numverts_vbo; j++)
+				{
+					trivertx_t	*a1 = &verts[lerpdata.pose1 * paliashdr->numverts_vbo + j];
+					trivertx_t	*a2 = &verts[lerpdata.pose2 * paliashdr->numverts_vbo + j];
+					float		x = a1->v[0] + ((float)a2->v[0] - a1->v[0]) * lerpdata.blend;
+
+					if (r_muzzle_marker_dyn > 0 ? (x > bestx) : (x < bestx))
+					{
+						bestx = x;
+						bestj = j;
+					}
+				}
+
+				if (bestj >= 0)
+				{
+					tv = &verts[lerpdata.pose1 * paliashdr->numverts_vbo + bestj];
+					tv2 = &verts[lerpdata.pose2 * paliashdr->numverts_vbo + bestj];
+				}
+			}
+			else
 			for (j = 0; j < paliashdr->numverts_vbo; j++)
 			{
 				if (desc[j].vertindex == r_muzzle_marker_vert)
 				{
 					tv = &verts[lerpdata.pose1 * paliashdr->numverts_vbo + j];
+					tv2 = &verts[lerpdata.pose2 * paliashdr->numverts_vbo + j];
 					break;
 				}
 			}
@@ -1309,6 +1340,12 @@ void R_DrawAliasModel (entity_t *e)
 				}
 			}
 
+			/* r279 (user: "you didnt change anything? the pink is in the middle of
+			 * the model. it should be at the tip. like it needs to be 100% more
+			 * forward bro"): the mesh is drawn from Pose1Vert AND Pose2Vert mixed by
+			 * the Blend uniform, while this read pose1 alone. On a gun whose
+			 * neighbouring frames differ by 100+ units that is a huge error, and it
+			 * is why the mark stayed mid-model whatever vertex it was given. */
 			if (tv)
 			{
 				/* r273h (user: "some of the dots are kind of inside the muzzle.
@@ -1326,12 +1363,31 @@ void R_DrawAliasModel (entity_t *e)
 				 * mark out of the mouth. The matrix scales by paliashdr->scale,
 				 * so the nudge is divided by it to stay in world units. */
 				for (k = 0; k < 3; k++)
-					muzzle_cross_v[k] = tv->v[k] + (paliashdr->scale[k] != 0.0f
-						? r_muzzle_marker_off[k] / paliashdr->scale[k] : 0.0f);
+				{
+					float	v1 = (float)tv->v[k];
+					float	v2 = (tv2 && lerpdata.pose1 != lerpdata.pose2)
+						? (float)tv2->v[k] : v1;
+
+					muzzle_cross_v[k] = v1 + (v2 - v1) * lerpdata.blend
+						+ (paliashdr->scale[k] != 0.0f
+							? r_muzzle_marker_off[k] / paliashdr->scale[k] : 0.0f);
+				}
 				for (k = 0; k < 3; k++)
 					muzzle_cross_arm[k] = (paliashdr->scale[k] != 0.0f)
 						? (4.0f / paliashdr->scale[k]) : 4.0f;	/* 4 world units, in raw space */
 				muzzle_cross_draw = true;
+				{
+					/* r280: does the pose the marker reads actually advance while the
+					 * gun animates? print once per distinct pose. */
+					static int	lastp = -1;
+					if (r_muzzle_debug.value && (int)lerpdata.pose1 != lastp)
+					{
+						lastp = (int)lerpdata.pose1;
+						Con_Printf ("MZ %s frame %d pose1 %d pose2 %d blend %.2f raw %.0f %.0f %.0f\n",
+							e->model->name, e->frame, lerpdata.pose1, lerpdata.pose2, lerpdata.blend,
+							muzzle_cross_v[0], muzzle_cross_v[1], muzzle_cross_v[2]);
+					}
+				}
 			}
 		}
 	}
@@ -1602,6 +1658,12 @@ cleanup:
 		glDisable (GL_TEXTURE_2D);
 		glDisable (GL_ALPHA_TEST);
 		glDisable (GL_DEPTH_TEST);
+		/* r279a: the green origin cross and the +x rod that lived here are
+		 * gone. The rod started at the viewmodel origin, which is close enough
+		 * to the camera that 60 units of it crossed the near plane and
+		 * projected mirrored, so it pointed the wrong way on the shotgun and
+		 * cost two rounds of guessing. The end of the model is settled by
+		 * r_muzzle_marker_dyn now. */
 		glLineWidth (2.0f);
 		glColor3f (1.0f, 0.0f, 1.0f);
 		glBegin (GL_LINES);

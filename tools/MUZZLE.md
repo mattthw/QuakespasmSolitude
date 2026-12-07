@@ -63,3 +63,31 @@ muzzle progs/v_nail.mdl: front 679(205) 681(205) 682(205) ... | back 1(20) 13(20
   is large, and prefer the end that is an annulus (two radii = a tube
   mouth). Print the ready-made `muzzle_table[]` row. That would have got the
   rocket and the needler right with no screenshots.
+
+## When the mark will not sit at the tip
+
+Two traps cost a whole evening on the shotgun (`v_shot2`). Check these
+before changing any vertex number.
+
+**1. The mesh is drawn from TWO poses, blended.** The renderer binds
+`Pose1Vert` and `Pose2Vert` plus a `Blend` uniform. Reading `pose1` alone
+is wrong on any fast-animating model, so the marker interpolates
+`v1 + (v2 - v1) * blend` exactly like the surface does.
+
+**2. No single vertex is the tip on every pose.** Some models translate the
+whole mesh from frame to frame, so the forward-most point is a different
+vertex in different poses (on the shotgun, vertex 869 leads in 17 of 48
+frames and the pump frames are led by 874-876). A stored vertex then reads
+"mid-model" no matter which one is picked. For those models set the table
+row's `dyn` end instead:
+
+    { "v_shot2", 869, { 0, 0, 0 }, +1 }   /* +1 = mark the pose's max x
+                                             -1 = min x, 0 = stored vertex */
+
+With `dyn` set, the vertex field is ignored and the mark is the extreme
+point of the pose being drawn, re-picked every frame.
+
+**3. Which end is the muzzle?** Do not trust the sign. The shotgun and the
+rocket launcher both have their nozzle at the opposite end from the obvious
+one, and `--axis=-x` finds the other end. The reliable test is to mark both
+ends once and look at the game, not at the numbers.

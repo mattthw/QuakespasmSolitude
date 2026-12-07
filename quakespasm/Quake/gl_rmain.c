@@ -1042,7 +1042,16 @@ static const muzzle_entry_t muzzle_table[] =
 	 * deleted; if a gun ever fails to draw a mark, check the model name in
 	 * the `DBG muzzle progs/...` console line before touching this table. */
 	{ "v_shot",	564, { 5, 0, 0 } },	/* MAGNUM  (WEAPON_PISTOL) */
-	{ "v_shot2",	814, { 2, 0, 0 } },	/* SHOTGUN (WEAPON_SHOT) -- "shot2", not "shotgun" */
+	/* r279 (user: "you went backwards"): 869 is a stray spike -- with the
+	 * blend fix it flew clean off the gun, so the mid-body look was the blend
+	 * error, not the wrong vertex. Back to 814, the rim of the x=225 bore
+	 * ring, which is the only bore-sized hole in the mesh. */
+	/* r280 (user: "every other gun the pink follows when I reload. shotgun it
+	 * stays static"): 814 does not move with the pump -- it is a piece of the
+	 * receiver that happens to sit at the muzzle at rest. 869 is frontmost in
+	 * 17 of the 48 frames and swings from x=229 to x=112 through the pump, so
+	 * it is the vertex that actually rides the barrel. */
+	{ "v_shot2",	869, { 0, 0, 0 } },	/* SHOTGUN (WEAPON_SHOT) -- "shot2", not "shotgun" */
 	{ "v_shotgun",	823, { 2, 0, 0 } },	/* precached only, never a player viewmodel */
 	{ "v_rocket",	866, { 6, 0, 0 } },	/* ROCKET LAUNCHER, bore is the +x annulus */
 	{ "v_uzi",	474, { 2, 0, 0 } },	/* SMG */
@@ -1088,6 +1097,7 @@ static const muzzle_entry_t *R_MuzzleEntry (const char *name)
  * all -- it only says WHICH vertex to mark, and r_alias.c reads that vertex
  * out of the very pose it is drawing, inside the model's own matrix. */
 int	r_muzzle_marker_vert = -1;
+int	r_muzzle_marker_dyn = 0;	/* r281: mark the pose's own extreme vertex */
 float	r_muzzle_marker_off[3];		/* r273i: model space, world units */
 
 /* r273j: when a gun is first drawn with r_muzzle_debug on, list the five
@@ -1172,6 +1182,23 @@ static int R_MuzzleVertexFor (entity_t *e)
 	vert = (int) r_muzzle_vert.value;
 	if (vert < 0 && ent)
 		vert = ent->vert;
+
+	/* r281 (user: "every other gun the pink follows when I reload. shotgun it
+	 * stays static", then "back to being not at the front"): no fixed vertex
+	 * can work here. This model's frames translate the whole mesh, so the
+	 * vertex furthest along the barrel is a DIFFERENT vertex in different
+	 * poses (869 is front in 17 of 48 frames, 874-876 during the pump). So
+	 * this gun marks the pose's own extreme point along +x at draw time. */
+	/* r282 (user drew a purple circle on the nozzle and a red one on the
+	 * stock): the nozzle is the LOW-x end of this model -- the +x end is the
+	 * hand and stock. So the dynamic mark takes the minimum, not the
+	 * maximum: -1 = low end, +1 = high end, 0 = use the stored vertex. */
+	/* r282b (user: "wtf? you added it to the butt?" -- so the low-x end is
+	 * the stock and the nozzle is the HIGH-x end after all): +1 takes the
+	 * pose's maximum along x. -1 = low end, +1 = high end, 0 = stored
+	 * vertex. The earlier fixed vertex 869 was never the extreme, which is
+	 * why it always read mid-model. */
+	r_muzzle_marker_dyn = (ent && !strcmp (ent->model, "v_shot2")) ? 1 : 0;
 	if (vert < 0 || vert >= hdr->numverts)
 		return -1;
 
