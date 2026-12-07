@@ -170,7 +170,16 @@ void R_DrawSpriteModel (entity_t *e)
 		// instead of alphatest" TODO at gl_model.c:3524, now with payers.
 		// The global glAlphaFunc(0.666) would shred feathered edges.
 		glEnable (GL_BLEND);
-		glBlendFunc (GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+		/* r292 (user: "plasma rifle is meant to be blue, while plasma pistol
+		 * is radioactive green"): the bolts and their glow add light rather
+		 * than cover it, so they blend additively. The RGB already falls off
+		 * to black at the rim, which is what gives an additive sprite its
+		 * soft edge -- alpha alone would do nothing here. The B10-muzzle
+		 * flash is also spr32 and must keep ordinary alpha. */
+		if (e->model && q_strcasestr (e->model->name, "plasma"))
+			glBlendFunc (GL_ONE, GL_ONE);
+		else
+			glBlendFunc (GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
 	}
 	else
 		glEnable (GL_ALPHA_TEST);

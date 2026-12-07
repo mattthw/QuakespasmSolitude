@@ -41,6 +41,7 @@ void() W_Precache =
 	precache_model ("progs/plasma_glow.spr");
 	precache_model ("progs/plasma.mdl");
 	precache_model ("progs/plasma.spr");	// r290: the bolt is a sprite now
+	precache_model ("progs/plasma_blue.spr");	// r292: the rifle's bolt
 	precache_sound ("weapons/ppist.wav");	
 	precache_sound ("weapons/grenpick.wav");
 
@@ -1647,7 +1648,12 @@ void () W_FirePlasmaRifle = {
     plasma.touch = Plasma_Diffuse;
     plasma.nextthink = (time + 5);
     plasma.think = Plasma_Diffuse;
-    setmodel (plasma, "progs/PL_BULL.spr");
+    /* r292 (user: "plasma rifle is meant to be blue, while plasma pistol is
+     * radioactive green"): the rifle fires the blue bolt -- the same
+     * 128 px spr32 ball as the pistol's, drawn a touch smaller
+     * because it travels twice as fast. */
+    setmodel (plasma, "progs/plasma_blue.spr");
+    plasma.scale = 0.42;
     setsize (plasma, '0 0 0', '0 0 0');
     setorigin (plasma, plasma.origin);
     //setorigin (plasma, ((self.origin + (v_forward * 8)) + '0 0 16'));  //setorigin (plasma, ((self.origin + (v_forward * 8)) + '0 0 16'));
