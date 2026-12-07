@@ -1277,12 +1277,41 @@ void R_DrawAliasModel (entity_t *e)
 	{
 		vec3_t	pc, po;
 
-		pc[0] = paliashdr->scale_origin[0] + paliashdr->scale[0] * 0.5f
-			* (paliashdr->frames[0].bboxmin.v[0] + paliashdr->frames[0].bboxmax.v[0]);
-		pc[1] = paliashdr->scale_origin[1] + paliashdr->scale[1] * 0.5f
-			* (paliashdr->frames[0].bboxmin.v[1] + paliashdr->frames[0].bboxmax.v[1]);
-		pc[2] = paliashdr->scale_origin[2] + paliashdr->scale[2] * 0.5f
-			* (paliashdr->frames[0].bboxmin.v[2] + paliashdr->frames[0].bboxmax.v[2]);
+		/* r288 (user: "the fusion coils are back to rotating from like the
+		 * corner"): the pivot came from frames[0].bboxmin/bboxmax, and a
+		 * hand-made prop model can ship an EMPTY bbox -- Fusion_coil.mdl
+		 * stores 0,0,0 to 0,0,0 -- which collapsed the pivot onto
+		 * scale_origin, i.e. the model's corner. Measure the pose's real
+		 * extents instead; that is the same vertex block the mesh is drawn
+		 * from, so it cannot disagree with what the player sees. */
+		{
+			trivertx_t	*pv = (trivertx_t *)((byte *)paliashdr + paliashdr->vertexes);
+			int		i, n = paliashdr->numverts_vbo;
+			int		base = lerpdata.pose1 * paliashdr->numverts_vbo;
+			float		mn0 = 255.0f, mn1 = 255.0f, mn2 = 255.0f;
+			float		mx0 = 0.0f, mx1 = 0.0f, mx2 = 0.0f;
+
+			if (n <= 0)
+				n = paliashdr->numverts;
+
+			for (i = 0; i < n; i++)
+			{
+				float	x = pv[base + i].v[0];
+				float	y = pv[base + i].v[1];
+				float	z = pv[base + i].v[2];
+
+				if (x < mn0) mn0 = x;
+				if (y < mn1) mn1 = y;
+				if (z < mn2) mn2 = z;
+				if (x > mx0) mx0 = x;
+				if (y > mx1) mx1 = y;
+				if (z > mx2) mx2 = z;
+			}
+
+			pc[0] = paliashdr->scale_origin[0] + paliashdr->scale[0] * 0.5f * (mn0 + mx0);
+			pc[1] = paliashdr->scale_origin[1] + paliashdr->scale[1] * 0.5f * (mn1 + mx1);
+			pc[2] = paliashdr->scale_origin[2] + paliashdr->scale[2] * 0.5f * (mn2 + mx2);
+		}
 
 		po[0] = lerpdata.origin[0] + pc[0];
 		po[1] = lerpdata.origin[1] + pc[1];

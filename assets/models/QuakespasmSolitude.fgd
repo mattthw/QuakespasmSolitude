@@ -454,7 +454,7 @@
 // a crate placed on a floor point rests on it. Tying brushes to the same
 // classname still works: QC uses the map's own brush model then, which is lit
 // by the level instead of the model's baked lightmap.
-@PointClass base(Targetname) = wooden_crate : "Wooden crate (32x32x32)"
+@PointClass base(Targetname) size(-16 -16 0, 16 16 32) model({ "path": ":maps/b_woodcrate.bsp" }) = wooden_crate : "Wooden crate (32x32x32)"
 [
 ]
 
