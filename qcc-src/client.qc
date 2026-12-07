@@ -1744,13 +1744,21 @@ called when a player dies
 */
 void(entity targ, entity attacker, INTEGER mod) ClientObituary = {
     //Kill Medals
-    if (attacker.kill_time >= time) {
-        attacker.kill_amount = attacker.kill_amount + 1;
-        killmedals(attacker, attacker.kill_amount);
-    } else
-    attacker.kill_amount = 1;
-    if (targ.classname == "player" || targ.flags & FL_MONSTER)
-    attacker.kill_time = time + 10;
+    /* r269 (user: "sometimes when I melee a fusion coil it counts as a kill?"):
+     * Killed () calls this for EVERY takedamage entity, so a destroyed prop
+     * (fusion coil, explobox) ran the medal chain too -- the counter climbed
+     * and the attacker got a "double kill" style medal for smashing scenery.
+     * The old code only extended kill_time for players/monsters, which gated
+     * the window but not the increment. Gate the whole chain: only a player
+     * or a monster is a kill. */
+    if (targ.classname == "player" || targ.flags & FL_MONSTER) {
+        if (attacker.kill_time >= time) {
+            attacker.kill_amount = attacker.kill_amount + 1;
+            killmedals(attacker, attacker.kill_amount);
+        } else
+            attacker.kill_amount = 1;
+        attacker.kill_time = time + 10;
+    }
 
     if (attacker.flags & FL_CLIENT) {
         if (attacker == targ) {
