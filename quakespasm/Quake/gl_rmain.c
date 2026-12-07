@@ -1087,9 +1087,9 @@ void R_DrawViewModel (void)
 			double		perf_t0 = Perf_ModelT0 ();
 
 			AngleVectors (currententity->angles, fwd, right, up);
-			e.origin[0] = r_refdef.vieworg[0] + fwd[0] * 62 + right[0] * 12 + up[0] * 1;
-			e.origin[1] = r_refdef.vieworg[1] + fwd[1] * 62 + right[1] * 12 + up[1] * 1;
-			e.origin[2] = r_refdef.vieworg[2] + fwd[2] * 62 + right[2] * 12 + up[2] * 1;
+			e.origin[0] = r_refdef.vieworg[0] + fwd[0] * 90 + right[0] * 14 + up[0] * 2;
+			e.origin[1] = r_refdef.vieworg[1] + fwd[1] * 90 + right[1] * 14 + up[1] * 2;
+			e.origin[2] = r_refdef.vieworg[2] + fwd[2] * 90 + right[2] * 14 + up[2] * 2;
 			e.angles[YAW] = currententity->angles[YAW] + 145;	/* r273d: barrel mouth towards the camera */
 			e.angles[PITCH] = currententity->angles[PITCH] - 10;
 			e.angles[ROLL] = 0;

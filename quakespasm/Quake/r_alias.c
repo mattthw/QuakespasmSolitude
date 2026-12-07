@@ -1259,28 +1259,50 @@ void R_DrawAliasModel (entity_t *e)
 	glTranslatef (paliashdr->scale_origin[0], paliashdr->scale_origin[1], paliashdr->scale_origin[2]);
 	glScalef (paliashdr->scale[0], paliashdr->scale[1], paliashdr->scale[2]);
 
-	/* r273e (user: the dot sat beside the gun on every weapon): the vertex is
-	 * read out of the SAME pose the mesh is sampling (lerpdata.pose1), so the
-	 * dot cannot land on a different animation frame than the barrel shown. */
+	/* r273f (user: "the dot is for sure not moving with the gun bc it didnt move
+	 * when I reloaded"): r273e read the vertex out of poseverts_mdl[], which is
+	 * LOAD-TIME scratch -- every model load overwrites it, so at draw time it
+	 * points into whichever model happened to load last. That is why the dot sat
+	 * in the same wrong place on every gun and never moved with the animation.
+	 * The model's own copy lives in its extradata: the poses are at
+	 * paliashdr->vertexes (stride numverts_vbo, in mesh order) and meshdesc[]
+	 * maps mesh order back to the original vertex index. So: find the slot whose
+	 * vertindex is the muzzle vertex, then read that slot out of pose1. */
 	{
 		extern int	r_muzzle_marker_vert;
 
 		if (r_muzzle_marker_vert >= 0 && r_muzzle_marker_vert < paliashdr->numverts &&
-		    lerpdata.pose1 >= 0 && lerpdata.pose1 < MAXALIASFRAMES && poseverts_mdl[lerpdata.pose1])
+		    paliashdr->poseverttype == PV_QUAKE1 && paliashdr->numverts_vbo > 0 &&
+		    lerpdata.pose1 >= 0 && lerpdata.pose1 < paliashdr->nummorphposes)
 		{
-			trivertx_t	*tv = &poseverts_mdl[lerpdata.pose1][r_muzzle_marker_vert];
+			aliasmesh_t	*desc = (aliasmesh_t *)((byte *)paliashdr + paliashdr->meshdesc);
+			trivertx_t	*verts = (trivertx_t *)((byte *)paliashdr + paliashdr->vertexes);
+			trivertx_t	*tv = NULL;
+			int			j;
 
-			glDisable (GL_TEXTURE_2D);
-			glDisable (GL_ALPHA_TEST);
-			glPointSize (8.0f);
-			glColor3f (1.0f, 0.0f, 1.0f);
-			glBegin (GL_POINTS);
-			glVertex3f (tv->v[0], tv->v[1], tv->v[2]);
-			glEnd ();
-			glPointSize (1.0f);
-			glColor3f (1.0f, 1.0f, 1.0f);
-			glEnable (GL_ALPHA_TEST);
-			glEnable (GL_TEXTURE_2D);
+			for (j = 0; j < paliashdr->numverts_vbo; j++)
+			{
+				if (desc[j].vertindex == r_muzzle_marker_vert)
+				{
+					tv = &verts[lerpdata.pose1 * paliashdr->numverts_vbo + j];
+					break;
+				}
+			}
+
+			if (tv)
+			{
+				glDisable (GL_TEXTURE_2D);
+				glDisable (GL_ALPHA_TEST);
+				glPointSize (8.0f);
+				glColor3f (1.0f, 0.0f, 1.0f);
+				glBegin (GL_POINTS);
+				glVertex3f (tv->v[0], tv->v[1], tv->v[2]);
+				glEnd ();
+				glPointSize (1.0f);
+				glColor3f (1.0f, 1.0f, 1.0f);
+				glEnable (GL_ALPHA_TEST);
+				glEnable (GL_TEXTURE_2D);
+			}
 		}
 	}
 
