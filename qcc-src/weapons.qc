@@ -1166,7 +1166,7 @@ void() W_FirePistol =
 
 	setmodel (missile, "progs/bullet.mdl");
 	setsize (missile, '0 0 0', '0 0 0');		
-	setorigin (missile, self.origin + v_forward*8 + '0 0 16');	
+	setorigin (missile, missile.origin);	
 	break;
 	}
 	default:
@@ -1552,6 +1552,34 @@ void(float charge) W_FirePPCharge =
 	W_FireGlow();
 };
 
+/* r275: the muzzle is where the barrel is, not the eye.
+ *
+ * tools/muzzle.py measures each viewmodel's barrel tip (see tools/MUZZLE.md);
+ * these are those points in model space, where +x is forward, +y is left and
+ * +z is up. QuakeC cannot read a model, so the numbers are baked -- the
+ * client's flash uses the same table in gl_rmain.c.
+ */
+vector(float wep) W_MuzzleOffset =
+{
+	if (wep == WEAPON_NEEDLER)
+		return '36.8 -6.4 -10.7';
+	if (wep == WEAPON_PRIFLE)
+		return '24.9 -4.4 -3.4';
+	if (wep == WEAPON_RL)
+		return '45.9 -14.5 0.2';
+	return '0 0 0';
+};
+
+/* Needs makevectors (self.v_angle) to have run. */
+vector(float wep) W_MuzzleOrigin =
+{
+	local vector mo;
+
+	mo = W_MuzzleOffset (wep);
+	return self.origin + self.view_ofs
+		+ v_forward * mo_x + v_right * (0 - mo_y) + v_up * mo_z;
+};
+
 void () W_FirePlasmaRifle = {
     local entity plasma;
     local vector spread, dir, jitter;
@@ -1583,10 +1611,11 @@ void () W_FirePlasmaRifle = {
     plasma.solid = 2;
 
     makevectors (self.v_angle);
-    traceline (self.origin, self.origin + v_forward*700000000, TRUE, self);
-    jitter_x = (crandom()*spread_x)*vlen(trace_endpos - self.origin);
-    jitter_y = (crandom()*spread_y)*vlen(trace_endpos - self.origin);
-    dir = normalize ((((self.origin + '0 0 -17') + (v_right * 10)) - (trace_endpos + jitter)));
+    plasma.origin = W_MuzzleOrigin (WEAPON_PRIFLE);	// r275: the barrel
+    traceline (self.origin + self.view_ofs, self.origin + self.view_ofs + v_forward*4096, TRUE, self);
+    jitter_x = (crandom()*spread_x)*vlen(trace_endpos - plasma.origin);
+    jitter_y = (crandom()*spread_y)*vlen(trace_endpos - plasma.origin);
+    dir = normalize ((plasma.origin - (trace_endpos + jitter)));
 
     //plasma.velocity =  v_forward + crandom()*spread_x*v_right + crandom()*spread_y*v_up;
     plasma.velocity =  dir * -1;
@@ -1597,7 +1626,7 @@ void () W_FirePlasmaRifle = {
     plasma.think = Plasma_Diffuse;
     setmodel (plasma, "progs/PL_BULL.spr");
     setsize (plasma, '0 0 0', '0 0 0');
-    setorigin (plasma, ((self.origin + '0 0 5') + (v_right * 10)));
+    setorigin (plasma, plasma.origin);
     //setorigin (plasma, ((self.origin + (v_forward * 8)) + '0 0 16'));  //setorigin (plasma, ((self.origin + (v_forward * 8)) + '0 0 16'));
 
     //W_StickyNadeLauncher();
@@ -2032,13 +2061,16 @@ void() W_FireNeedler =
 	if (self.classname != "player")
 	{
 	fshell.velocity = normalize(self.enemy.origin - self.origin);
+	fshell.origin = self.origin + '0 0 16';
 	fshell.velocity = fshell.velocity * 550;
 	fshell.angles = vectoangles(fshell.velocity);
 	}
 	else
 	{
 	makevectors (self.v_angle);
-	fshell.velocity = v_forward + crandom()*spread_x*v_right + crandom()*spread_y*v_up;
+	fshell.origin = W_MuzzleOrigin (WEAPON_NEEDLER);	// r275: the barrel
+	traceline (self.origin + self.view_ofs, self.origin + self.view_ofs + v_forward*4096, TRUE, self);
+	fshell.velocity = normalize (trace_endpos - fshell.origin) + crandom()*spread_x*v_right + crandom()*spread_y*v_up;
 	fshell.velocity = (fshell.velocity * 550);
 	fshell.angles = vectoangles (fshell.velocity);	
 	}
@@ -2050,7 +2082,7 @@ void() W_FireNeedler =
 	
 	setmodel (fshell, "progs/needproy.mdl");
 	setsize (fshell, '0 0 0', '0 0 0');
-	setorigin (fshell, ((self.origin + (v_forward * 8)) + '0 0 16'));  //setorigin (fshell, ((self.origin + (v_forward * 8)) + '0 0 16'));
+	setorigin (fshell, fshell.origin);  //setorigin (fshell, ((self.origin + (v_forward * 8)) + '0 0 16'));
 	if (pointcontents(fshell.origin) == CONTENT_SKY) {	// B2: was self.origin + remove(self) - killed the SHOOTER at sky and leaked the needle
 	remove(fshell);
 	return;
@@ -2141,7 +2173,9 @@ void() W_FireRocket =
 	 * flattens the pitch onto the target's raw z delta, so a 15-degree
 	 * downward shot flies level at a distant bot. Projectiles fire exactly
 	 * where the player looks; hitscan keeps the assist. */
-	missile.velocity = v_forward * 1000;
+	missile.origin = W_MuzzleOrigin (WEAPON_RL);	// r275: the barrel
+	traceline (self.origin + self.view_ofs, self.origin + self.view_ofs + v_forward*4096, TRUE, self);
+	missile.velocity = normalize (trace_endpos - missile.origin) * 1000;
 	missile.angles = vectoangles(missile.velocity);
 	
 	missile.touch = Rocket_Explode0;
