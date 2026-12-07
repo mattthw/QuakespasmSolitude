@@ -1020,20 +1020,27 @@ static const muzzle_entry_t muzzle_table[] =
 	 * mesh slot and nothing can be drawn there. The needler's 903-910 and
 	 * the plasma rifle's 695-705 are exactly those decoys. `tools/muzzle.py
 	 * list` now ranks referenced vertices only. */
-	{ "v_shot",	543, { 4, 0, 0 } },	/* pistol: rim is just inside the tube */
-	{ "v_shot2",	869, { 4, 0, 0 } },	/* wide buckshot */
-	{ "v_shotgun",	869, { 4, 0, 0 } },
-	{ "v_rocket",	713, { -4, 0, 0 } },	/* mouth is at -x on this model */
-	{ "v_uzi",	474, { 4, 0, 0 } },
-	{ "v_sniper",	528, { 4, 0, 0 } },
-	{ "v_plpist",	818, { 4, 0, 0 } },
-	{ "v_needle",	914, { 4, 0, 0 } },	/* 903-910 are unreferenced decoys */
-	{ "v_plrifle",	502, { 4, 0, 0 } },
-	{ "v_nail",	689, { 4, 0, 0 } },
-	{ "v_ar2",	689, { 4, 0, 0 } },	/* same mesh as v_nail */
-	{ "v_skull",	455, { 0, 0, 0 } },
-	{ "v_br",	 77, { 0, 0, 0 } },
-	{ "v_sword",	262, { 0, 0, 0 } },
+	/* r273j (user: "rocket launcher still on the wrong end. needler is in the
+	 * middle. some have the point too far forward"): the mark now sits in the
+	 * CENTRE of the rim instead of on a rim vertex (off[] is the offset from
+	 * the chosen vertex to the ring's centroid), and the forward push is down
+	 * to 2 units, which was reading as past the muzzle. The rocket is at its
+	 * +x end after all: the cross drawn on the -x ring showed up at the far
+	 * end of the barrel on screen. */
+	{ "v_shot",	548, { 2, 1.4, -1.7 } },	/* pistol */
+	{ "v_shot2",	869, { 2, 0, 0 } },	/* wide buckshot */
+	{ "v_shotgun",	869, { 2, 0, 0 } },
+	{ "v_rocket",	866, { 6, -0.2, -0.4 } },	/* bore is the +x annulus */
+	{ "v_uzi",	474, { 2, -2, -1.7 } },
+	{ "v_sniper",	524, { 2, -2, -4 } },
+	{ "v_plpist",	829, { 2, -3.4, -2 } },
+	{ "v_needle",	914, { 2, 0, 0 } },	/* 903-910 are unreferenced decoys */
+	{ "v_plrifle",	502, { 2, 0, 0 } },
+	{ "v_nail",	683, { 2, -0.3, 2.2 } },
+	{ "v_ar2",	683, { 2, -0.3, 2.2 } },	/* same mesh as v_nail */
+	{ "v_skull",	455, { 0, 3.5, 1.5 } },
+	{ "v_br",	 88, { 0, 0.5, -9.2 } },
+	{ "v_sword",	272, { 0, -1, 1.2 } },
 	{ NULL,		  0, { 0, 0, 0 } }
 };
 
@@ -1068,6 +1075,73 @@ static const muzzle_entry_t *R_MuzzleEntry (const char *name)
  * out of the very pose it is drawing, inside the model's own matrix. */
 int	r_muzzle_marker_vert = -1;
 float	r_muzzle_marker_off[3];		/* r273i: model space, world units */
+
+/* r273j: when a gun is first drawn with r_muzzle_debug on, list the five
+ * most-forward and five most-rearward vertices of the mesh, so a mark that
+ * landed on the wrong end can be moved with r_muzzle_vert without guessing.
+ * The indices are what r_muzzle_vert wants; the numbers in brackets are raw
+ * model-space x. */
+static void R_MuzzleReport (entity_t *e)
+{
+	static char	last[64];
+	aliashdr_t	*hdr;
+	aliasmesh_t	*desc;
+	trivertx_t	*verts;
+	const char	*nm;
+	struct { int v; float x; } hi[5], lo[5];
+	int		pose, i, j;
+
+	if (!r_muzzle_debug.value || !e || !e->model || !e->model->cache.data)
+		return;
+
+	nm = e->model->name;
+	if (!nm || !strcmp (nm, last))
+		return;
+	Q_strncpy (last, nm, sizeof (last));
+
+	hdr = (aliashdr_t *)e->model->cache.data;
+	if (hdr->poseverttype != PV_QUAKE1 || hdr->numverts_vbo <= 0 || !hdr->meshdesc || !hdr->vertexes)
+		return;
+
+	desc = (aliasmesh_t *)((byte *)hdr + hdr->meshdesc);
+	verts = (trivertx_t *)((byte *)hdr + hdr->vertexes);
+	pose = e->lerp.state.currentpose;
+	if (pose < 0 || pose >= hdr->nummorphposes)
+		pose = 0;
+
+	for (i = 0; i < 5; i++)
+	{
+		hi[i].v = -1; hi[i].x = -1e9f;
+		lo[i].v = -1; lo[i].x = 1e9f;
+	}
+
+	for (j = 0; j < hdr->numverts_vbo; j++)
+	{
+		float	x = verts[pose * hdr->numverts_vbo + j].v[0];
+		int	v = desc[j].vertindex;
+
+		if (x > hi[4].x)
+		{
+			for (i = 4; i > 0 && hi[i-1].x < x; i--)
+				hi[i] = hi[i-1];
+			hi[i].v = v; hi[i].x = x;
+		}
+		if (x < lo[4].x)
+		{
+			for (i = 4; i > 0 && lo[i-1].x > x; i--)
+				lo[i] = lo[i-1];
+			lo[i].v = v; lo[i].x = x;
+		}
+	}
+
+	Con_Printf ("muzzle %s: front", nm);
+	for (i = 0; i < 5; i++)
+		Con_Printf (" %d(%.0f)", hi[i].v, hi[i].x);
+	Con_Printf (" | back");
+	for (i = 0; i < 5; i++)
+		Con_Printf (" %d(%.0f)", lo[i].v, lo[i].x);
+	Con_Printf ("\n");
+}
 
 static int R_MuzzleVertexFor (entity_t *e)
 {
@@ -1138,6 +1212,7 @@ void R_DrawViewModel (void)
 		 * longer drift off the mesh the way a separately rebuilt transform
 		 * did, and the preview is turned round to show the FRONT. */
 		{
+			R_MuzzleReport (currententity);
 			if (r_muzzle_debug.value)
 				r_muzzle_marker_vert = R_MuzzleVertexFor (currententity);
 			R_DrawAliasModel (currententity);
