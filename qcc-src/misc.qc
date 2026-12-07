@@ -327,19 +327,19 @@ void() barrel_explode =
 	 * along the shot that killed it, with a random speed, a random sideways
 	 * scatter and a random tumble, so no two coils fly the same arc. */
 	up = '0 0 0';
-	up_z = 140 + random() * 180;
+	/* r283d (user: "halos flies up in the air spinning, yours spins around
+	 * horizontally like someone is spinning it around"): a can shot at chest
+	 * height with a mostly horizontal push skims the floor and pops on the
+	 * first touch, which reads as one preset arc. Halo's can goes UP, so the
+	 * launch is mostly vertical and the horizontal part only carries it. */
+	up_z = 320 + random() * 260;
 
 	if (vlen (self.coil_dir) > 0.1)
 	{
 		dir = normalize (self.coil_dir);
-		/* r283c (user: "they still only seem to have one way they go"): the
-		 * speed spread was too small to read as different arcs, and the only
-		 * scatter was sideways. Widen the speed, add a random up-kick and a
-		 * full random lateral shove, so two cans shot the same way separate. */
-		corpse.velocity = dir * (220 + random() * 200) + up;
-		corpse.velocity_x = corpse.velocity_x + (random() - 0.5) * 220;
-		corpse.velocity_y = corpse.velocity_y + (random() - 0.5) * 220;
-		corpse.velocity_z = corpse.velocity_z + (random() - 0.5) * 90;
+		corpse.velocity = dir * (120 + random() * 180) + up;
+		corpse.velocity_x = corpse.velocity_x + (random() - 0.5) * 180;
+		corpse.velocity_y = corpse.velocity_y + (random() - 0.5) * 180;
 	}
 	else if (self.enemy != world && vlen (self.origin - self.enemy.origin) > 1)
 	{
@@ -351,14 +351,20 @@ void() barrel_explode =
 	else
 		corpse.velocity = '0 0 0' + up * 1.6;
 
-	/* r283: the tumble rates are per-can now (coil_debris_fly integrates them),
-	 * so the spin differs every time as well. */
-	corpse.avelocity_x = 80 + random() * 180;
-	corpse.avelocity_y = 180 + random() * 300;
-	corpse.avelocity_z = 40 + random() * 160;
+	/* r283d (user: "yours spins around horizontally like someone is spinning it
+	 * around"): in Quake an entity's angles are an absolute orientation, so
+	 * adding to angles_y every frame turns the can about the WORLD vertical --
+	 * a turntable spin, which is what the old 180-480 yaw rate looked like.
+	 * Pitch and roll are what read as tumbling end over end, so those lead now
+	 * and yaw is a slow drift. */
+	corpse.avelocity_x = 260 + random() * 260;	// pitch: end over end
+	corpse.avelocity_y = 60 + random() * 120;	// yaw: slow drift only
+	corpse.avelocity_z = 200 + random() * 240;	// roll: also end over end
 	corpse.think = coil_debris_fly;
 	corpse.cnt = 0;						// r261: bounces so far
-	corpse.attack_finished = time + 0.35 + random() * 0.35;	// r262: longer fuse
+	/* r283d: with the vertical pop the can needs longer in the air before it
+	 * bursts, or it detonates on the way up. */
+	corpse.attack_finished = time + 0.55 + random() * 0.5;
 	corpse.nextthink = time + 0.02;
 
 	if (!deathmatch)
