@@ -429,6 +429,9 @@ void() coil_debris_fly =
 
 void() coil_debris_detonate =
 {
+	local entity head;
+	local vector blastdir;
+
 	/* r268 (user: "fusion coils need bigger blast radius & damage (and
 	 * therefore blast effect)"): the canister was a 160/200 pop that only
 	 * killed inside 120 units. 200 damage over a 280 radius is lethal within
@@ -438,6 +441,23 @@ void() coil_debris_detonate =
 	 * detonation traced from a point inside the floor face starts solid and
 	 * CanDamage then throws the whole splash away (the r267 rocket trap). */
 	self.origin = self.origin + '0 0 8';
+	/* r283b (user: "the other got triggered by the first one, and followed its
+	 * path"): a chained can was thrown away from whoever fired the original
+	 * shot, so the whole chain flew one way. A blast pushes things away from
+	 * ITSELF -- tag everything in range with that radial direction and
+	 * barrel_explode will use it. */
+	head = findradius (self.origin, 280);
+	while (head)
+	{
+		if (head != self && head.takedamage)
+		{
+			blastdir = head.origin - self.origin;
+			blastdir_z = 0;
+			if (vlen (blastdir) > 1)
+				head.coil_dir = normalize (blastdir);
+		}
+		head = head.chain;
+	}
 	T_RadiusDamage (self, self.enemy, 200, 280, self, MOD_EXPLOBOX);
 	// r219 (user: "I like fire bc its a yellow coil not blue"): keep the fire
 	// look, but TE_explosion also asked the client for the stock 1024-particle

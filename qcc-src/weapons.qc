@@ -912,7 +912,8 @@ void(float damage, vector dir, INTEGER mod) TraceAttack =
 	/* r283 (user: "it should go away from the last trajectory bullet"): record
 	 * the shot's direction on whatever it hit, so a fusion coil is thrown the
 	 * way the round was travelling instead of radially away from the shooter. */
-	trace_ent.coil_dir = dir;
+	if (trace_ent != world)
+		trace_ent.coil_dir = dir;	// r283b: world takes no assignments
 
 	vel = normalize(dir + v_up*crandom() + v_right*crandom());
 	vel = vel + 2*trace_plane_normal;
